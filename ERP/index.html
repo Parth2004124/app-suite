@@ -204,7 +204,7 @@ const DEFAULT_DB = {
   items: [
     // --- Finished Goods ---
     { id: '0011', name: 'Thar', type: 'FG', uom: 'unit', cost: 0, stock: 213, price: 1800000, wh: 'PUN-SN-001' },
-    { id: '0012', name: 'Bolero', type: 'FG', uom: 'unit', cost: 0, stock: 108, price: 1500000, wh: 'PUN-SW-001' },
+    { id: '0012', name: 'Bolero', type: 'FG', uom: 'unit', cost: 0, stock: 108, price: 1900000, wh: 'PUN-SW-001' },
     { id: '0013', name: 'XUV', type: 'FG', uom: 'unit', cost: 0, stock: 79, price: 2800000, wh: 'PUN-SN-001' },
     
     // --- Raw Materials ---
@@ -263,7 +263,7 @@ const DEFAULT_DB = {
 };
 
 // Initialize DB
-let db = JSON.parse(localStorage.getItem('nexus_erp_mahindra_v1')) || DEFAULT_DB;
+let db = JSON.parse(localStorage.getItem('nexus_erp_mahindra_v2')) || DEFAULT_DB;
 
 // Initialize Date Picker
 document.getElementById('erp-date').value = db.systemDate || '2025-02-12';
@@ -272,7 +272,7 @@ document.getElementById('erp-date').value = db.systemDate || '2025-02-12';
 checkNotifications();
 
 function saveDB() {
-  localStorage.setItem('nexus_erp_mahindra_v1', JSON.stringify(db));
+  localStorage.setItem('nexus_erp_mahindra_v2', JSON.stringify(db));
   checkNotifications();
 }
 
@@ -283,7 +283,7 @@ function updateSystemDate(val) {
 
 function resetData() {
   if(confirm('Reset all ERP data to default Mahindra MRP Model? This cannot be undone.')) {
-    localStorage.removeItem('nexus_erp_mahindra_v1');
+    localStorage.removeItem('nexus_erp_mahindra_v2');
     location.reload();
   }
 }
