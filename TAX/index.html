@@ -43,6 +43,9 @@
             opacity: 0.6;
             cursor: pointer;
         }
+        /* PAN toggle: position and colour follow the checkbox state */
+        .toggle-checkbox:checked { transform: translateX(1.25rem); border-color: #10b981; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #10b981; }
     </style>
     <script>
         tailwind.config = {
@@ -259,8 +262,8 @@
                             <div class="bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 flex items-center justify-between h-[50px]">
                                 <span class="text-xs font-medium text-slate-300">PAN Available?</span>
                                 <div class="relative inline-block w-10 mr-1 align-middle select-none">
-                                    <input type="checkbox" name="toggle" id="panToggle" checked class="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-4 appearance-none cursor-pointer translate-x-5"/>
-                                    <label for="panToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-emerald-500 cursor-pointer"></label>
+                                    <input type="checkbox" name="toggle" id="panToggle" checked aria-label="PAN available" class="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-4 border-slate-500 appearance-none cursor-pointer transition-transform"/>
+                                    <label for="panToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-slate-600 cursor-pointer transition-colors"></label>
                                 </div>
                             </div>
                             
@@ -271,6 +274,7 @@
                             </div>
                          </div>
                          <p id="rate-warning" class="text-xs text-orange-400 mt-1 hidden text-right">Rate increased (No PAN)</p>
+                         <p id="salary-note" class="text-xs text-slate-400 mt-1 hidden text-right">Salary TDS uses the employee's average slab rate: enter it in the rate box.</p>
                     </div>
                 </div>
 
@@ -397,7 +401,7 @@
         <div id="gst" class="tab-content hidden fade-in max-w-4xl mx-auto">
             <header class="mb-8">
                 <h2 class="text-3xl font-bold text-white">GST Calculator</h2>
-                <p class="text-slate-400 mt-2">Goods and Services Tax with Cess Support</p>
+                <p class="text-slate-400 mt-2">GST slabs from 22 September 2025: 5%, 18% and 40% (3% for gold and silver). Use Custom for any other rate.</p>
             </header>
 
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-xl">
@@ -416,7 +420,7 @@
 
                     <!-- Cess -->
                     <div>
-                        <label class="block text-sm font-medium text-slate-400 mb-2">Compensation Cess (%)</label>
+                        <label class="block text-sm font-medium text-slate-400 mb-2">Cess (%) <span class="text-slate-500">(only where still levied)</span></label>
                         <input type="number" id="gstCess" placeholder="0" class="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition">
                     </div>
 
@@ -425,9 +429,9 @@
                         <label class="block text-sm font-medium text-slate-400 mb-2">GST Rate (%)</label>
                         <div class="flex space-x-2">
                             <button onclick="setGstRate(5)" class="gst-rate-btn flex-1 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-white py-2 rounded-lg transition" data-rate="5">5%</button>
-                            <button onclick="setGstRate(12)" class="gst-rate-btn flex-1 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-white py-2 rounded-lg transition" data-rate="12">12%</button>
+                            <button onclick="setGstRate(3)" class="gst-rate-btn flex-1 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-white py-2 rounded-lg transition" data-rate="3">3%</button>
                             <button onclick="setGstRate(18)" class="gst-rate-btn flex-1 bg-blue-600 border border-blue-500 text-white py-2 rounded-lg transition" data-rate="18">18%</button>
-                            <button onclick="setGstRate(28)" class="gst-rate-btn flex-1 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-white py-2 rounded-lg transition" data-rate="28">28%</button>
+                            <button onclick="setGstRate(40)" class="gst-rate-btn flex-1 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-white py-2 rounded-lg transition" data-rate="40">40%</button>
                             <div class="relative w-24">
                                 <input type="number" id="customGstRate" placeholder="Custom" class="w-full h-full bg-slate-800 border border-slate-700 text-white rounded-lg px-3 text-center focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition">
                             </div>
@@ -531,7 +535,7 @@
         <div id="rates" class="tab-content hidden fade-in max-w-5xl mx-auto">
             <header class="mb-8">
                 <h2 class="text-3xl font-bold text-white">TDS Sections & Rates</h2>
-                <p class="text-slate-400 mt-2">Reference chart for FY 2024-25</p>
+                <p class="text-slate-400 mt-2">Reference chart for tax year 2026-27 (Income-tax Act, 2025, in force from 1 April 2026). Rates last checked December 2026.</p>
             </header>
 
             <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
@@ -539,11 +543,11 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-800 text-slate-300 text-sm uppercase tracking-wider">
-                                <th class="p-4 font-semibold border-b border-slate-700">Section</th>
+                                <th class="p-4 font-semibold border-b border-slate-700">Old Section</th>
+                                <th class="p-4 font-semibold border-b border-slate-700">2025 Act Ref.</th>
                                 <th class="p-4 font-semibold border-b border-slate-700">Nature of Payment</th>
-                                <th class="p-4 font-semibold border-b border-slate-700 text-right">Threshold (₹)</th>
-                                <th class="p-4 font-semibold border-b border-slate-700 text-right">Indiv/HUF %</th>
-                                <th class="p-4 font-semibold border-b border-slate-700 text-right">Other %</th>
+                                <th class="p-4 font-semibold border-b border-slate-700 text-right">Threshold</th>
+                                <th class="p-4 font-semibold border-b border-slate-700 text-right">Rate</th>
                             </tr>
                         </thead>
                         <tbody id="rates-table-body" class="text-sm text-slate-300 divide-y divide-slate-800">
@@ -552,7 +556,7 @@
                     </table>
                 </div>
             </div>
-            <p class="text-xs text-slate-500 mt-4">* Rates provided are standard rates. Surcharge and cess may apply in specific high-value cases. Salary (192) is based on income slabs.</p>
+            <p class="text-xs text-slate-500 mt-4">* Standard rates for resident payees with a PAN. Without a PAN, TDS is 20% or the normal rate, whichever is higher. Salary TDS uses the average slab rate. Rules change: check the current Act and Finance Act before relying on these figures. Educational tool, not tax advice.</p>
         </div>
 
         <!-- DOCS TAB -->
@@ -573,7 +577,7 @@
                 <section class="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
                     <h3 class="text-xl font-bold text-emerald-400 mb-3">TDS Limits & Thresholds</h3>
                     <p class="text-slate-300 leading-relaxed">
-                        TDS is not deducted if the total payment to a single person in a financial year is below a certain limit (threshold). For example, no TDS on rent if it is below ₹2,40,000 annually.
+                        TDS is not deducted if the total payment to a single person in a financial year is below a certain limit (threshold). For example, from tax year 2026-27 there is no TDS on rent of up to ₹50,000 a month.
                         <br><br>
                         <span class="text-yellow-400 text-sm bg-yellow-900/30 px-2 py-1 rounded">New Feature:</span> This calculator now warns you if your entered amount is below the section threshold.
                     </p>
@@ -595,16 +599,20 @@
 
     <script>
         // --- DATA & CONFIG ---
+        // Rates and thresholds for tax year 2026-27 (Income-tax Act, 2025, in force from 1 April 2026).
+        // `section` keeps the familiar 1961 Act number; `newRef` is the Income-tax Act, 2025 reference.
+        const RATES_AS_OF = "Tax year 2026-27 (Income-tax Act, 2025)";
+        const NO_PAN_RATE = 20; // s.397(2) of the 2025 Act (old s.206AA): 20% or the normal rate, whichever is higher
         const tdsData = [
-            { id: "192", label: "Salary Payment", section: "192", rate: 0, desc: "Based on Slabs", threshold: 250000 },
-            { id: "194C_indiv", label: "Contractor (Indiv/HUF)", section: "194C", rate: 1, desc: "Single: 30k / Agg: 1L", threshold: 30000 },
-            { id: "194C_other", label: "Contractor (Other)", section: "194C", rate: 2, desc: "Single: 30k / Agg: 1L", threshold: 30000 },
-            { id: "194J_tech", label: "Professional Fees (Technical)", section: "194J", rate: 2, desc: "Fees > 30k", threshold: 30000 },
-            { id: "194J_prof", label: "Professional Fees (Other)", section: "194J", rate: 10, desc: "Fees > 30k", threshold: 30000 },
-            { id: "194I_plant", label: "Rent (Plant & Machinery)", section: "194I", rate: 2, desc: "Rent > 2.4L p.a.", threshold: 240000 },
-            { id: "194I_land", label: "Rent (Land/Building)", section: "194I", rate: 10, desc: "Rent > 2.4L p.a.", threshold: 240000 },
-            { id: "194H", label: "Commission / Brokerage", section: "194H", rate: 5, desc: "Amount > 15k", threshold: 15000 },
-            { id: "194A", label: "Interest (Non-Bank)", section: "194A", rate: 10, desc: "Interest > 5k", threshold: 5000 }
+            { id: "192", label: "Salary Payment", section: "192", newRef: "s.392", rate: 0, desc: "Average slab rate: enter it manually", threshold: 0, thresholdNote: "Basic exemption limit" },
+            { id: "194C_indiv", label: "Contractor (Indiv/HUF)", section: "194C", newRef: "s.393(1) Sl. 6(i)", rate: 1, desc: "Single: 30k / Agg: 1L", threshold: 30000, thresholdNote: "₹30,000 per contract (₹1,00,000 a year in total)" },
+            { id: "194C_other", label: "Contractor (Other)", section: "194C", newRef: "s.393(1) Sl. 6(i)", rate: 2, desc: "Single: 30k / Agg: 1L", threshold: 30000, thresholdNote: "₹30,000 per contract (₹1,00,000 a year in total)" },
+            { id: "194J_tech", label: "Fees for Technical Services", section: "194J", newRef: "s.393(1) Sl. 6(iii)", rate: 2, desc: "Fees > 50k a year", threshold: 50000, thresholdNote: "₹50,000 a year" },
+            { id: "194J_prof", label: "Professional Fees", section: "194J", newRef: "s.393(1) Sl. 6(iii)", rate: 10, desc: "Fees > 50k a year", threshold: 50000, thresholdNote: "₹50,000 a year" },
+            { id: "194I_plant", label: "Rent (Plant & Machinery)", section: "194I", newRef: "s.393(1) Sl. 2(ii)", rate: 2, desc: "Rent > 50k a month", threshold: 50000, thresholdNote: "₹50,000 a month" },
+            { id: "194I_land", label: "Rent (Land/Building/Furniture)", section: "194I", newRef: "s.393(1) Sl. 2(ii)", rate: 10, desc: "Rent > 50k a month", threshold: 50000, thresholdNote: "₹50,000 a month" },
+            { id: "194H", label: "Commission / Brokerage", section: "194H", newRef: "s.393(1) Sl. 1(ii)", rate: 2, desc: "Amount > 20k a year", threshold: 20000, thresholdNote: "₹20,000 a year" },
+            { id: "194A", label: "Interest (Non-Bank)", section: "194A", newRef: "s.393(1) Sl. 5(iii)", rate: 10, desc: "Interest > 10k a year", threshold: 10000, thresholdNote: "₹10,000 a year" }
         ];
 
         let registerEntries = [];
@@ -618,6 +626,7 @@
             }).format(num);
         };
 
+        const escapeHtml = (str) => String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         const formatDate = (dateString) => {
             if(!dateString) return "-";
             const date = new Date(dateString);
@@ -688,10 +697,10 @@
                 tr.className = "hover:bg-slate-800 transition";
                 tr.innerHTML = `
                     <td class="p-4 border-b border-slate-800 font-medium text-emerald-400">${item.section}</td>
+                    <td class="p-4 border-b border-slate-800 text-slate-400">${item.newRef}</td>
                     <td class="p-4 border-b border-slate-800">${item.label}</td>
-                    <td class="p-4 border-b border-slate-800 text-right text-slate-400">₹${item.threshold.toLocaleString('en-IN')}</td>
-                    <td class="p-4 border-b border-slate-800 text-right font-mono">${item.rate}%</td>
-                    <td class="p-4 border-b border-slate-800 text-right font-mono">${item.section === '194C' ? '2%' : item.rate + '%'}</td>
+                    <td class="p-4 border-b border-slate-800 text-right text-slate-400">${item.thresholdNote}</td>
+                    <td class="p-4 border-b border-slate-800 text-right font-mono">${item.id === '192' ? 'Slab' : item.rate + '%'}</td>
                 `;
                 ratesBody.appendChild(tr);
             });
@@ -716,7 +725,7 @@
             importSWSInput.addEventListener('input', calculateImport);
             importIGSTInput.addEventListener('input', calculateImport);
 
-            updateDashboard(0, 0, 0, 0, 'No Section');
+            updateDashboard(0, 0, 0, 0, '');
         }
 
         // --- NAVIGATION LOGIC ---
@@ -767,6 +776,8 @@
         // --- TDS LOGIC ---
         let currentStandardRate = 0;
         let currentThreshold = 0;
+        let currentThresholdNote = "";
+        const salaryNote = document.getElementById('salary-note');
 
         function handleTypeChange() {
             const selectedId = paymentSelect.value;
@@ -776,6 +787,8 @@
                 sectionInput.value = item.section;
                 currentStandardRate = item.rate;
                 currentThreshold = item.threshold;
+                currentThresholdNote = item.thresholdNote;
+                salaryNote.classList.toggle('hidden', item.id !== '192');
                 applyRateLogic();
             }
         }
@@ -789,7 +802,7 @@
             let finalRate = currentStandardRate;
 
             if (!hasPan) {
-                finalRate = Math.max(currentStandardRate, 20);
+                finalRate = Math.max(currentStandardRate, NO_PAN_RATE);
                 rateWarning.classList.remove('hidden');
             } else {
                 rateWarning.classList.add('hidden');
@@ -805,7 +818,7 @@
             
             if (currentThreshold > 0 && gross > 0 && gross < currentThreshold) {
                 thresholdWarning.classList.remove('hidden');
-                thresholdVal.textContent = formatCurrency(currentThreshold);
+                thresholdVal.textContent = currentThresholdNote;
             } else {
                 thresholdWarning.classList.add('hidden');
             }
@@ -825,7 +838,7 @@
             dashboardRate.textContent = rate + '%';
             dashboardTds.textContent = formatCurrency(tds);
             dashboardNet.textContent = formatCurrency(net);
-            dashboardSection.textContent = `Section ${section}`;
+            dashboardSection.textContent = section ? `Section ${section}` : 'No section selected';
         }
 
         function addToRegister() {
@@ -878,7 +891,7 @@
                     tr.className = "hover:bg-slate-800 transition border-b border-slate-800";
                     tr.innerHTML = `
                         <td class="p-4 text-slate-400 whitespace-nowrap">${formatDate(entry.date)}</td>
-                        <td class="p-4 font-medium text-white">${entry.name}</td>
+                        <td class="p-4 font-medium text-white">${escapeHtml(entry.name)}</td>
                         <td class="p-4 text-emerald-400">${entry.section || '-'}</td>
                         <td class="p-4 text-right">${formatCurrency(entry.gross)}</td>
                         <td class="p-4 text-right">${entry.rate}%</td>
@@ -1038,19 +1051,19 @@
                 alert("No data to export!");
                 return;
             }
-            let csvContent = "data:text/csv;charset=utf-8,";
-            csvContent += "Date,Deductee Name,Section,Gross Amount,TDS Rate (%),TDS Amount,Net Amount,PAN Available\n";
+            const csvCell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+            let csvContent = "Date,Deductee Name,Section,Gross Amount,TDS Rate (%),TDS Amount,Net Amount,PAN Available\n";
             registerEntries.forEach(e => {
-                const row = [e.date, `"${e.name}"`, e.section, e.gross, e.rate, e.tds, e.net, e.panAvailable ? "Yes" : "No"].join(",");
-                csvContent += row + "\n";
+                csvContent += [e.date, e.name, e.section, e.gross, e.rate, e.tds, e.net, e.panAvailable ? "Yes" : "No"].map(csvCell).join(",") + "\n";
             });
-            const encodedUri = encodeURI(csvContent);
+            const url = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }));
             const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", "TDS_Register_Export.csv");
+            link.href = url;
+            link.download = "TDS_Register_Export.csv";
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(url);
         }
 
         window.addEventListener('DOMContentLoaded', init);

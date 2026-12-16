@@ -222,7 +222,7 @@
                              <div class="absolute right-0 top-0 p-3 opacity-10">
                                 <i class="ph-fill ph-coins text-4xl text-white"></i>
                             </div>
-                            <p class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">NPV (Net Income)</p>
+                            <p class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">PV of NOPAT</p>
                             <p class="text-xl font-bold text-white mt-1" id="out-npv-profit">$0</p>
                         </div>
 
@@ -231,7 +231,7 @@
                              <div class="absolute right-0 top-0 p-3 opacity-10">
                                 <i class="ph-fill ph-lightning text-4xl text-[#b026ff]"></i>
                             </div>
-                            <p class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">NPV (Operating FCF)</p>
+                            <p class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">PV of Operating FCF</p>
                             <p class="text-xl font-bold text-[#b026ff] mt-1" id="out-npv-fcf">$0</p>
                         </div>
                     </div>
@@ -239,9 +239,9 @@
                     <!-- Chart Container -->
                     <div class="bg-[#1a1642] border border-[#312e81] p-6 rounded-xl shadow-lg min-h-[350px]">
                          <div class="flex justify-between items-start mb-4">
-                            <h4 class="text-sm font-bold text-slate-400 uppercase tracking-wider">Analysis: Net Income vs. Operating FCF</h4>
+                            <h4 class="text-sm font-bold text-slate-400 uppercase tracking-wider">Analysis: NOPAT vs. Operating FCF</h4>
                             <div class="flex gap-4 text-xs">
-                                <span class="flex items-center gap-2 text-slate-400"><div class="w-3 h-3 rounded bg-[#00f2ea]"></div> Net Income</span>
+                                <span class="flex items-center gap-2 text-slate-400"><div class="w-3 h-3 rounded bg-[#00f2ea]"></div> NOPAT</span>
                                 <span class="flex items-center gap-2 text-slate-400"><div class="w-3 h-3 rounded bg-[#b026ff]"></div> Op. FCF</span>
                             </div>
                         </div>
@@ -297,7 +297,7 @@
                             <i class="ph-fill ph-gear text-[#b026ff] text-xl"></i>
                             <h3 class="text-sm font-bold text-white uppercase">Model Config</h3>
                         </div>
-                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 w-full">
+                        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 w-full">
                             <div>
                                 <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">Currency</label>
                                 <select id="cfg-currency" class="input-field" onchange="updateCalc()">
@@ -319,6 +319,13 @@
                             <div>
                                 <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">WACC (%)</label>
                                 <input type="number" id="cfg-wacc" class="input-field text-[#00f2ea] font-bold" value="10" oninput="updateCalc()">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1" title="Working capital already tied up before Year 1">Opening WC</label>
+                                <select id="cfg-opening" class="input-field" onchange="updateCalc()">
+                                    <option value="existing">Existing business (prior-year level)</option>
+                                    <option value="new">New business (starts at zero)</option>
+                                </select>
                             </div>
                         </div>
                     </div>
@@ -444,6 +451,7 @@
                             <h4 class="text-sm font-bold text-[#00f2ea]">Operating Free Cash Flow</h4>
                             <p class="text-xs text-slate-400 mt-2">The cash generated from core business operations after tax and WC investments.</p>
                             <code class="text-[10px] bg-[#131130] px-2 py-1 rounded text-slate-300 mt-2 block w-fit">NOPAT - Change in NOWC</code>
+                        <p class="text-[10px] text-slate-500 mt-2">Capital expenditure and depreciation are not modelled, so this is operating cash flow before investment. Year 1's change in NOWC depends on the Opening WC setting: an existing business only funds growth, a new business funds the full balance.</p>
                         </div>
                     </div>
                 </div>
@@ -594,7 +602,10 @@
         let totalNPVFCF = 0;
 
         let currRev = baseRev;
-        let prevNWC = 0; 
+        // Opening working capital. An existing business already carries working capital at last year's
+        // revenue level, so Year 1 only funds the growth in it. A new business funds all of it in Year 1.
+        const openingMode = document.getElementById('cfg-opening').value;
+        let prevNWC = null;
 
         // Initial combined growth factor
         const totalGrowth = (1 + realGrowth) * (1 + inflation) - 1;
@@ -629,6 +640,10 @@
             let operatingLiabilities = ap + accruals;
             let nwc = operatingAssets - operatingLiabilities;
 
+            if (prevNWC === null) {
+                // NWC scales linearly with revenue, so the prior-year level is Year-1 NWC / (1 + growth).
+                prevNWC = openingMode === 'new' ? 0 : nwc / (1 + totalGrowth);
+            }
             let deltaNWC = nwc - prevNWC;
             
             // FCF Calculation
@@ -730,7 +745,7 @@
 
         let bHTML = '';
         bHTML += row('Gross Revenue', rev);
-        bHTML += row('NOPAT (Net Income)', profit, "bold");
+        bHTML += row('NOPAT (after-tax operating profit)', profit, "bold");
         bHTML += row('(+) Receivables', ar, "sub");
         bHTML += row('(+) Inventory', inv, "sub");
         bHTML += row('(+) Prepaid Exp', prepaids, "sub");
@@ -757,7 +772,7 @@
                 labels: labels,
                 datasets: [
                     {
-                        label: 'Net Income (NOPAT)',
+                        label: 'NOPAT',
                         data: profitData,
                         backgroundColor: '#00f2ea',
                         borderRadius: 3,
@@ -818,8 +833,8 @@
             <div class="print-box">
                 <h2>Executive Summary</h2>
                 <p>The business is currently operating with a Cash Conversion Cycle (CCC) of <strong>${reportData.ccc} days</strong>. 
-                The efficiency ratio (FCF / Net Income) is <strong>${reportData.efficiency.toFixed(1)}%</strong>.</p>
-                <p>Total discounted Net Income (NPV) is <strong>${fmtMoney(reportData.totalNPVProfit)}</strong>, while the realized discounted Free Cash Flow is <strong>${fmtMoney(reportData.totalNPVFCF)}</strong>.</p>
+                The cash conversion ratio (PV of FCF / PV of NOPAT) is <strong>${reportData.efficiency.toFixed(1)}%</strong>.</p>
+                <p>Total discounted NOPAT is <strong>${fmtMoney(reportData.totalNPVProfit)}</strong>, while the realized discounted Free Cash Flow is <strong>${fmtMoney(reportData.totalNPVFCF)}</strong>.</p>
             </div>
 
             <h2>Strategic Recommendations</h2>
@@ -841,7 +856,7 @@
                         ${reportData.rev.map(v => `<td>${fmtMoney(v)}</td>`).join('')}
                     </tr>
                     <tr>
-                        <td>Net Income (NOPAT)</td>
+                        <td>NOPAT</td>
                         ${reportData.netIncome.map(v => `<td>${fmtMoney(v)}</td>`).join('')}
                     </tr>
                     <tr>
@@ -864,7 +879,7 @@
     function downloadCSV() {
         const suggestions = getSuggestions(reportData.dso, reportData.dio, reportData.dpo, reportData.efficiency);
         
-        let csvContent = "data:text/csv;charset=utf-8,";
+        let csvContent = "";
         
         // Header Info
         csvContent += "PB WorkCap Analysis Report\n";
@@ -873,7 +888,7 @@
         
         // Recommendations Section
         csvContent += "Strategic Recommendations\n";
-        suggestions.forEach(s => csvContent += `"${s}"\n`);
+        suggestions.forEach(s => csvContent += `"${s.replace(/"/g, '""')}"\n`);
         csvContent += "\n";
 
         // Table Data
@@ -883,21 +898,23 @@
         const row = (name, arr) => `"${name}",` + arr.map(v => v.toFixed(2)).join(",");
         
         csvContent += row("Revenue", reportData.rev) + "\n";
-        csvContent += row("Net Income (NOPAT)", reportData.netIncome) + "\n";
+        csvContent += row("NOPAT", reportData.netIncome) + "\n";
         csvContent += row("Net Working Capital", reportData.nwc) + "\n";
         csvContent += row("Operating FCF", reportData.fcf) + "\n";
 
-        const encodedUri = encodeURI(csvContent);
+        const url = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", "PB_WorkCap_Report.csv");
+        link.href = url;
+        link.download = "PB_WorkCap_Report.csv";
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     }
 
     // --- Init ---
     window.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('cfg-start-year').value = new Date().getFullYear();
         updateCalc();
     });
 
