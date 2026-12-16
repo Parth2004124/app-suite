@@ -37,7 +37,8 @@
         @media print {
             header, #wizard-panel, #tab-bar { display: none !important; }
             #view-analysis, #view-preview, #view-schedule { display: block !important; break-after: page; }
-            body, main { height: auto !important; overflow: visible !important; }
+            /* Let the screen layout's fixed-height, scrolling wrappers grow so later sections paginate */
+            body, .h-screen, .h-full, .flex-1, .overflow-hidden, .overflow-y-auto { height: auto !important; overflow: visible !important; display: block !important; }
         }
         .input-field:focus {
             outline: none;
