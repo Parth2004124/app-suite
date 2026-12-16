@@ -132,6 +132,7 @@
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </form>
+            <p class="mt-4 text-center text-xs text-slate-400">Demo mode: credentials are prefilled and not checked. All data is sample data generated in your browser.</p>
             <div class="mt-8 pt-6 border-t border-slate-100 text-center">
                 <p class="text-[10px] text-slate-400 uppercase tracking-widest">Secured by 256-bit AES Encryption • v4.2.0-stable</p>
             </div>
@@ -242,7 +243,6 @@
         <div class="flex items-center gap-6">
             <span class="flex items-center text-emerald-600"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2 animate-pulse"></span> SYSTEM OPERATIONAL</span>
             <span class="flex items-center text-slate-400"><i class="fa-solid fa-database mr-1.5"></i> <span id="storage-usage">DB: Checking...</span></span>
-            <span class="flex items-center text-slate-400"><i class="fa-solid fa-stopwatch mr-1.5"></i> Latency: 24ms</span>
         </div>
         <div class="flex items-center gap-4">
             <span class="text-blue-600 font-bold">INSUREFLOW ENTERPRISE v4.2.0</span>
@@ -274,13 +274,13 @@
     </div>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed top-24 right-8 bg-white border-l-4 border-blue-600 text-slate-800 px-6 py-4 rounded-lg shadow-2xl transform translate-x-full transition-all duration-500 z-[70] flex items-start gap-4 max-w-sm ring-1 ring-slate-900/5">
+    <div id="toast" class="fixed top-24 right-8 bg-white border-l-4 border-blue-600 text-slate-800 px-6 py-4 rounded-lg shadow-2xl transform translate-x-[150%] transition-all duration-500 z-[70] flex items-start gap-4 max-w-sm ring-1 ring-slate-900/5">
         <div class="mt-0.5"><i id="toast-icon" class="fa-solid fa-circle-check text-blue-600 text-xl"></i></div>
         <div>
             <h4 id="toast-title" class="font-bold text-sm text-slate-900">Success</h4>
             <p id="toast-message" class="text-xs text-slate-500 mt-1 leading-relaxed">Operation completed successfully.</p>
         </div>
-        <button onclick="document.getElementById('toast').classList.add('translate-x-full')" class="text-slate-300 hover:text-slate-500 ml-auto"><i class="fa-solid fa-times"></i></button>
+        <button onclick="document.getElementById('toast').classList.add('translate-x-[150%]')" class="text-slate-300 hover:text-slate-500 ml-auto"><i class="fa-solid fa-times"></i></button>
     </div>
 
     <!-- ========================================== -->
@@ -296,6 +296,7 @@
 
         // --- CORE UTILITIES ---
         const Utils = {
+            esc: (v) => String(v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])),
             id: (p) => `${p}-${Math.floor(Math.random()*1000000).toString(16).toUpperCase()}`,
             currency: (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n),
             date: (d) => new Date(d).toLocaleDateString('en-GB'),
@@ -326,7 +327,15 @@
 
         // --- INSURTECH ALGORITHMS (The Brain) ---
         const InsurTech = {
-            // "Black Box" Underwriting Algorithm
+            validate: (i) => {
+                if(!(i.value > 0)) return 'Asset value must be greater than zero.';
+                if(!(i.creditScore >= 300 && i.creditScore <= 900)) return 'Credit score must be between 300 and 900.';
+                if(!(i.locationRisk >= 1 && i.locationRisk <= 10)) return 'Location risk must be between 1 and 10.';
+                if(!(i.age >= 0 && i.age <= 100) || String(i.age) === '') return 'Asset age must be between 0 and 100 years.';
+                return null;
+            },
+
+            // Rule-based underwriting score (transparent formula)
             underwrite: (inputs) => {
                 // Variables: Asset Value, Credit Score (300-900), Location Risk (1-10), Age
                 let baseRisk = 50;
@@ -365,15 +374,17 @@
             // Parametric Claims Bot
             processClaim: (claim, policy) => {
                 const rules = [
-                    { name: 'Policy Status Active', pass: policy.status === 'Active' },
-                    { name: 'Claim Amount < Coverage Limit', pass: claim.amount < (policy.premium * 50) },
-                    { name: 'Policy Risk Score < 70', pass: policy.riskScore < 70 },
-                    { name: 'Fraud AI Check', pass: Math.random() > 0.05 } // 5% random flag
+                    { name: 'Policy Found', pass: !!policy },
+                    { name: 'Policy Status Active', pass: !!policy && policy.status === 'Active' },
+                    { name: 'Claim Amount < Coverage Limit', pass: !!policy && claim.amount < (policy.coverage || policy.premium * 50) }, // seeded policies have no stored limit
+                    { name: 'Policy Risk Score < 70', pass: !!policy && policy.riskScore < 70 },
+                    { name: 'Fraud Check (simulated)', pass: Math.random() > 0.05 } // 5% random flag
                 ];
                 
                 const approved = rules.every(r => r.pass);
                 return { 
                     approved, 
+                    failed: rules.filter(r => !r.pass).map(r => r.name),
                     log: rules.map(r => `<span class="${r.pass ? 'text-green-600' : 'text-red-600'}">${r.name}: ${r.pass ? 'PASS' : 'FAIL'}</span>`).join('<br>')
                 };
             }
@@ -383,11 +394,14 @@
         const Store = {
             key: 'insureflow_v4_master_db',
             data: { clients: [], policies: [], claims: [], logs: [], notifications: [] },
+            emptyData() { return { clients: [], policies: [], claims: [], logs: [], notifications: [] }; },
+            isValid(d) { return !!d && ['clients', 'policies', 'claims', 'logs', 'notifications'].every(k => Array.isArray(d[k])); },
             
             init() {
                 const d = localStorage.getItem(this.key);
                 if(d) {
-                    try { this.data = JSON.parse(d); } catch(e) { this.seed(); }
+                    try { this.data = JSON.parse(d); } catch(e) { this.data = null; }
+                    if(!this.isValid(this.data)) { this.data = this.emptyData(); this.seed(); }
                 } else {
                     this.seed();
                 }
@@ -491,15 +505,17 @@
                 document.getElementById('toast-title').className = `font-bold text-sm ${type==='error'?'text-red-600':'text-slate-900'}`;
                 document.getElementById('toast-icon').className = `fa-solid ${type==='error'?'fa-circle-xmark text-red-500':'fa-circle-check text-blue-600'} text-xl`;
                 
-                t.classList.remove('translate-x-full');
-                setTimeout(() => t.classList.add('translate-x-full'), 4000);
+                t.classList.remove('translate-x-[150%]');
+                clearTimeout(this._toastTimer);
+                this._toastTimer = setTimeout(() => t.classList.add('translate-x-[150%]'), 4000);
             },
             
             badge(text) {
                 const map = {
                     'Active': 'bg-emerald-100 text-emerald-700', 'Approved': 'bg-emerald-100 text-emerald-700', 'Auto-Approved': 'bg-indigo-100 text-indigo-700',
                     'Platinum': 'bg-slate-900 text-white', 'Gold': 'bg-amber-100 text-amber-800', 'Silver': 'bg-slate-100 text-slate-600',
-                    'Expired': 'bg-red-50 text-red-600', 'Submitted': 'bg-blue-50 text-blue-600', 'Corporate': 'bg-purple-50 text-purple-700'
+                    'Expired': 'bg-red-50 text-red-600', 'Submitted': 'bg-blue-50 text-blue-600', 'Corporate': 'bg-purple-50 text-purple-700',
+                    'Settled': 'bg-emerald-50 text-emerald-700', 'Review': 'bg-amber-100 text-amber-800', 'Pending': 'bg-amber-50 text-amber-700', 'High Risk': 'bg-red-100 text-red-700'
                 };
                 return `<span class="badge ${map[text] || 'bg-slate-100 text-slate-500'}">${text}</span>`;
             },
@@ -541,10 +557,20 @@
         const Notifications = {
             add(msg, type='info') {
                 Store.data.notifications.unshift({ msg, type, read: false, time: new Date() });
+                if(Store.data.notifications.length > 50) Store.data.notifications.length = 50;
+                Store.save();
                 this.render();
                 ui.toast(msg, type);
             },
-            toggle() { document.getElementById('notif-dropdown').classList.toggle('hidden'); },
+            toggle() {
+                const dd = document.getElementById('notif-dropdown');
+                dd.classList.toggle('hidden');
+                if(!dd.classList.contains('hidden')) {
+                    Store.data.notifications.forEach(n => n.read = true);
+                    Store.save();
+                    this.render();
+                }
+            },
             clearAll() { Store.data.notifications = []; this.render(); Store.save(); },
             render() {
                 const list = document.getElementById('notif-list');
@@ -558,7 +584,7 @@
                     ? `<div class="p-8 text-center"><i class="fa-regular fa-bell-slash text-slate-300 text-2xl mb-2"></i><p class="text-xs text-slate-400">No new notifications</p></div>` 
                     : Store.data.notifications.map(n => `
                         <div class="px-5 py-3 border-b border-slate-50 hover:bg-slate-50 transition-colors">
-                            <p class="text-xs font-medium text-slate-700 leading-snug">${n.msg}</p>
+                            <p class="text-xs font-medium text-slate-700 leading-snug">${Utils.esc(n.msg)}</p>
                             <p class="text-[10px] text-slate-400 mt-1">${Utils.dateTime(n.time)}</p>
                         </div>`).join('');
             }
@@ -568,7 +594,7 @@
         const Controllers = {
             // New Policy Wizard
             newPolicy() {
-                const clients = Store.data.clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                const clients = Store.data.clients.map(c => `<option value="${c.id}">${Utils.esc(c.name)}</option>`).join('');
                 const step1 = `
                     <div class="animate-fade-in space-y-4">
                         <div class="bg-blue-50 border border-blue-100 p-4 rounded-lg flex gap-3">
@@ -576,7 +602,13 @@
                             <p class="text-xs text-blue-800 leading-relaxed">This wizard will calculate risk and premium automatically based on the selected product and coverage limits.</p>
                         </div>
                         <div><label class="block text-xs font-bold text-slate-500 mb-1">Entity</label><select id="np-client" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm bg-white">${clients}</select></div>
-                        <div><label class="block text-xs font-bold text-slate-500 mb-1">Product Line</label><select id="np-type" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm bg-white"><option>Cyber Liability</option><option>Motor Fleet</option><option>Parametric Flood</option></select></div>
+                        <div><label class="block text-xs font-bold text-slate-500 mb-1">Product Line</label><select id="np-type" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm bg-white"><option>Cyber Liability</option><option>Fleet Auto</option><option>Parametric Flood</option><option>Commercial Property</option><option>Group Health</option><option>Workers Comp</option><option>Directors & Officers</option></select></div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1">Coverage Limit (₹)</label><input id="np-value" type="number" min="100000" step="100000" value="5000000" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1">Credit Score (300-900)</label><input id="np-cred" type="number" min="300" max="900" value="750" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1">Location Risk (1-10)</label><input id="np-loc" type="number" min="1" max="10" value="3" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1">Asset Age (years)</label><input id="np-age" type="number" min="0" max="100" value="5" class="w-full border border-slate-300 p-2.5 rounded-lg text-sm"></div>
+                        </div>
                     </div>`;
                 
                 const footer = `
@@ -591,11 +623,19 @@
             
             finishPolicy() {
                 const cid = document.getElementById('np-client').value;
+                const fields = ['np-value', 'np-cred', 'np-loc', 'np-age'];
+                if(fields.some(id => document.getElementById(id).value.trim() === '')) return ui.toast('Fill in every field before binding the policy.', 'error');
+                const num = (id) => Number(document.getElementById(id).value);
+                const ins = { value: num('np-value'), creditScore: num('np-cred'), locationRisk: num('np-loc'), age: num('np-age') };
+                const err = InsurTech.validate(ins);
+                if(err) return ui.toast(err, 'error');
+                const res = InsurTech.underwrite(ins);
+                if(res.decision.includes('Decline')) return ui.toast(`Risk score ${res.score}: declined by the underwriting rules. Policy not bound.`, 'error');
                 Store.data.policies.unshift({
                     id: Utils.id('POL'), clientId: cid, type: document.getElementById('np-type').value,
-                    premium: Utils.randInt(25000, 100000), riskScore: Utils.randInt(20, 80), status: 'Active', start: new Date().toISOString()
+                    premium: res.premium, riskScore: res.score, coverage: ins.value, status: 'Active', start: new Date().toISOString()
                 });
-                Store.log('CREATE', 'Policy', 'Policy bound via Wizard');
+                Store.log('CREATE', 'Policy', `Policy bound via Wizard (score ${res.score}, ${res.decision})`);
                 Store.updateSegments();
                 ui.closeModal();
                 ui.toast('Policy Bound Successfully', 'success');
@@ -614,6 +654,15 @@
                 };
                 // Updates UI elements
                 document.getElementById('disp-val').innerText = (ins.value/100000).toFixed(1) + 'L';
+                const ageField = f.querySelector('[name=age]');
+                const err = ageField.value === '' ? 'Enter the asset age.' : InsurTech.validate(ins);
+                if(err) {
+                    document.getElementById('uw-log').innerHTML = `<p class="text-red-400">> ${err}</p>`;
+                    document.getElementById('uw-score').innerText = '--';
+                    document.getElementById('uw-decision').innerText = 'INVALID INPUT';
+                    document.getElementById('uw-prem').innerText = '—';
+                    return;
+                }
                 
                 const res = InsurTech.underwrite(ins);
                 const scoreEl = document.getElementById('uw-score');
@@ -629,8 +678,10 @@
 
             // Claims Bot
             async runClaimsBot() {
+                if(this._botRunning) return;
                 const pending = Store.data.claims.filter(c => c.status === 'Submitted');
                 if(!pending.length) return ui.toast('Queue Empty', 'info');
+                this._botRunning = true;
                 
                 ui.toast(`Processing ${pending.length} items...`, 'info');
                 const btn = document.getElementById('btn-run-bot');
@@ -642,12 +693,17 @@
                     const res = InsurTech.processClaim(c, pol);
                     if(res.approved) {
                         c.status = 'Auto-Approved';
-                        Store.log('AUTO-APPROVE', 'Bot', `Claim ${c.id} settled by AI`);
+                        Store.log('AUTO-APPROVE', 'Bot', `Claim ${c.id} passed all rules and was auto-approved`);
+                    } else {
+                        c.status = 'Review';
+                        Store.log('REFER', 'Bot', `Claim ${c.id} sent to manual review: ${res.failed.join(', ')}`);
                     }
                 }
                 Store.save();
-                btn.innerHTML = `<i class="fa-solid fa-robot"></i> Execute Batch`;
-                ui.toast('Batch Complete', 'success');
+                this._botRunning = false;
+                btn.innerHTML = `<i class="fa-solid fa-bolt"></i> Execute Batch`;
+                const ok = pending.filter(c => c.status === 'Auto-Approved').length;
+                ui.toast(`Batch complete: ${ok} auto-approved, ${pending.length - ok} sent to review.`, 'success');
                 router.navigate('claims');
             }
         };
@@ -676,17 +732,17 @@
                         <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Gross Written Premium</div>
                             <div class="text-3xl font-bold text-slate-800 tracking-tight">${Utils.currency(gwp)}</div>
-                            <div class="text-xs text-emerald-600 font-bold mt-2 flex items-center gap-1"><i class="fa-solid fa-arrow-trend-up"></i> 14.2% YoY</div>
+                            <div class="text-xs text-slate-400 font-medium mt-2">Across ${s.policies.length} policies</div>
                         </div>
                         <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Bot Settlement Rate</div>
                             <div class="text-3xl font-bold text-indigo-600 tracking-tight">${autoRate}%</div>
-                            <div class="text-xs text-slate-400 font-medium mt-2">Target: >40%</div>
+                            <div class="text-xs text-slate-400 font-medium mt-2">${s.claims.filter(c=>c.status==='Auto-Approved').length} of ${s.claims.length} claims settled by the bot</div>
                         </div>
                          <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Active Policies</div>
                             <div class="text-3xl font-bold text-slate-800 tracking-tight">${s.policies.filter(p=>p.status==='Active').length}</div>
-                            <div class="text-xs text-blue-600 font-bold mt-2">Total Exposure</div>
+                            <div class="text-xs text-blue-600 font-bold mt-2">of ${s.policies.length} on the register</div>
                         </div>
                          <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">High Value Clients</div>
@@ -709,8 +765,8 @@
                                             <i class="fa-solid fa-terminal"></i>
                                         </div>
                                         <div>
-                                            <p class="text-xs font-semibold text-slate-700">${l.action} <span class="text-slate-400 font-normal">in</span> ${l.module}</p>
-                                            <p class="text-[10px] text-slate-400">${l.details}</p>
+                                            <p class="text-xs font-semibold text-slate-700">${Utils.esc(l.action)} <span class="text-slate-400 font-normal">in</span> ${Utils.esc(l.module)}</p>
+                                            <p class="text-[10px] text-slate-400">${Utils.esc(l.details)}</p>
                                         </div>
                                     </div>
                                     <div class="text-[10px] text-slate-400 font-mono">${Utils.dateTime(l.time)}</div>
@@ -752,15 +808,13 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-slate-700 mb-2">Asset Age (Years)</label>
-                                    <input type="number" name="age" value="5" class="w-full border border-slate-300 rounded-lg p-2 text-sm">
+                                    <input type="number" name="age" value="5" min="0" max="100" class="w-full border border-slate-300 rounded-lg p-2 text-sm">
                                 </div>
                             </form>
                         </div>
 
                         <!-- Black Box Output -->
                         <div class="lg:col-span-8 tech-panel p-8 rounded-xl shadow-2xl relative overflow-hidden flex flex-col justify-between">
-                            <!-- Matrix BG -->
-                            <div class="absolute inset-0 opacity-10 bg-[url('https://media.istockphoto.com/id/1156828859/vector/binary-code-background.jpg?s=612x612&w=0&k=20&c=0sBqYj6e8S6lXj8f8Y8b8q8q8q8q8q8q8q8q8q8q8q8=')]"></div>
                             
                             <div class="relative z-10 flex justify-between items-start">
                                 <div>
@@ -829,7 +883,7 @@
                     <div class="flex justify-between items-center">
                         <div>
                             <h2 class="text-2xl font-bold text-slate-800">Policy Administration</h2>
-                            <p class="text-sm text-slate-500">Registry of ${Store.data.policies.length} active contracts.</p>
+                            <p class="text-sm text-slate-500">Registry of ${Store.data.policies.length} contracts (${Store.data.policies.filter(p=>p.status==='Active').length} active).</p>
                         </div>
                         <button onclick="Controllers.newPolicy()" class="bg-brand-600 hover:bg-brand-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold shadow-md transition-all"><i class="fa-solid fa-plus mr-2"></i>New Policy</button>
                     </div>
@@ -853,7 +907,7 @@
                         <h2 class="text-2xl font-bold text-slate-800">Client Intelligence</h2>
                     </div>
                     
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div class="bg-slate-900 text-white p-5 rounded-xl border border-slate-700 shadow flex justify-between items-center">
                             <div><div class="text-xs text-slate-400 uppercase font-bold">Platinum Tier</div><div class="text-sm text-slate-500">High Value (>10L)</div></div>
                             <div class="text-3xl font-bold">${Store.data.clients.filter(c=>c.tier==='Platinum').length}</div>
@@ -866,11 +920,15 @@
                             <div><div class="text-xs text-slate-400 uppercase font-bold">Silver Tier</div><div class="text-sm text-slate-400">Standard</div></div>
                             <div class="text-3xl font-bold">${Store.data.clients.filter(c=>c.tier==='Silver').length}</div>
                         </div>
+                        <div class="bg-red-50 text-red-800 p-5 rounded-xl border border-red-100 shadow flex justify-between items-center">
+                            <div><div class="text-xs text-red-700 uppercase font-bold">High Risk</div><div class="text-sm text-red-600/70">Avg risk > 80</div></div>
+                            <div class="text-3xl font-bold">${Store.data.clients.filter(c=>c.tier==='High Risk').length}</div>
+                        </div>
                     </div>
 
                     ${ui.table(['Name', 'ID', 'Type', 'AI Segment', 'Contact', 'Status'], 
                         Store.data.clients.map(c => [
-                            `<span class="font-bold text-slate-700">${c.name}</span>`,
+                            `<span class="font-bold text-slate-700">${Utils.esc(c.name)}</span>`,
                             `<span class="font-mono text-xs text-slate-400">${c.id}</span>`,
                             c.type,
                             ui.badge(c.tier),
@@ -883,7 +941,7 @@
             
             finance() {
                 const txns = Store.data.policies.map(p => ({ desc: `Premium: ${p.id}`, amt: p.premium, type: 'in', date: p.start }))
-                    .concat(Store.data.claims.filter(c=>c.status!=='Submitted').map(c => ({ desc: `Claim Payout: ${c.id}`, amt: -c.amount, type: 'out', date: c.date })))
+                    .concat(Store.data.claims.filter(c=>['Approved','Settled','Auto-Approved'].includes(c.status)).map(c => ({ desc: `Claim Payout: ${c.id}`, amt: -c.amount, type: 'out', date: c.date })))
                     .sort((a,b) => new Date(b.date) - new Date(a.date));
 
                 return `
@@ -905,7 +963,7 @@
                 <div class="max-w-7xl mx-auto animate-fade-in space-y-6">
                     <h2 class="text-2xl font-bold text-slate-800">System Audit Logs</h2>
                     ${ui.table(['Timestamp', 'User', 'Action', 'Module', 'Details'], 
-                        Store.data.logs.map(l => [Utils.dateTime(l.time), `<span class="font-bold">${l.user}</span>`, l.action, l.module, l.details])
+                        Store.data.logs.map(l => [Utils.dateTime(l.time), `<span class="font-bold">${Utils.esc(l.user)}</span>`, Utils.esc(l.action), Utils.esc(l.module), Utils.esc(l.details)])
                     )}
                 </div>`;
             },
