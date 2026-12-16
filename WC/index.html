@@ -684,7 +684,7 @@
 
         renderTable(arrYears, arrRev, arrNetIncome, arrInv, arrAR, arrAP, arrNWC, arrDeltaNWC, arrFCF, arrPrepaid, arrAccruals);
         renderChart(arrYears, arrNetIncome, arrFCF);
-        updateSummary(totalNPVProfit, totalNPVFCF, ccc, dio, dpo);
+        updateSummary(totalNPVProfit, totalNPVFCF, ccc, dio, dpo, dso);
 
         // Store Data for Report
         reportData = {
@@ -700,16 +700,20 @@
         };
     }
 
-    function updateSummary(profit, cash, ccc, dio, dpo) {
+    function updateSummary(profit, cash, ccc, dio, dpo, dso) {
         const efficiency = profit > 0 ? (cash / profit) * 100 : 0;
         let html = '';
         if(efficiency > 90) {
-            html = `High Efficiency: The business realizes <span class="text-[#00f2ea] font-bold">${efficiency.toFixed(0)}%</span> of its NOPAT as free cash. A CCC of ${ccc} days suggests lean operations.`;
+            html = `High Efficiency: The business realizes <span class="text-[#00f2ea] font-bold">${efficiency.toFixed(0)}%</span> of its NOPAT as free cash.`;
         } else if (efficiency > 65) {
-            html = `Moderate Efficiency: <span class="text-white font-bold">${efficiency.toFixed(0)}%</span> cash conversion. Consider reducing Inventory (DIO: ${dio}) to unlock capital.`;
+            html = `Moderate Efficiency: <span class="text-white font-bold">${efficiency.toFixed(0)}%</span> cash conversion.`;
         } else {
             html = `Cash Drain Warning: Only <span class="text-red-400 font-bold">${efficiency.toFixed(0)}%</span> of profit becomes cash. High working capital requirements are consuming growth capital.`;
         }
+        // The cycle comment depends on the cycle itself, not on cash conversion.
+        if (ccc <= 30) html += ` A CCC of ${ccc} days suggests lean operations.`;
+        else if (ccc <= 90) html += ` A CCC of ${ccc} days leaves room to release cash by cutting inventory days (DIO: ${dio}) or collection days (DSO: ${dso}).`;
+        else html += ` A CCC of ${ccc} days ties up substantial capital; inventory (DIO: ${dio}) and collections (DSO: ${dso}) are the main levers.`;
         document.getElementById('sim-summary-text').innerHTML = html;
     }
 
