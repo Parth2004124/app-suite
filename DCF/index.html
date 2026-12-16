@@ -192,8 +192,10 @@ const DEFAULT_DATA = {
         }
     },
     // Global Constants
-    debt: 12000, 
-    shares: 1000,
+    debt: 12000,      // Total debt (millions)
+    cash: 0,          // Cash & equivalents (millions); equity = EV - debt + cash
+    shares: 1000,     // Diluted shares outstanding (millions)
+    midYear: true,    // Mid-year discounting convention
     drivers: {
         daPercent: 2.0, // % of Revenue
         capexPercent: 2.5, // % of Revenue
@@ -210,7 +212,21 @@ const DEFAULT_DATA = {
     }
 };
 
-let db = JSON.parse(localStorage.getItem('pb_valu8_v1')) || DEFAULT_DATA;
+function loadDB() {
+    const fresh = JSON.parse(JSON.stringify(DEFAULT_DATA));
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('pb_valu8_v1')); } catch (e) { saved = null; }
+    if (!saved || typeof saved !== 'object') return fresh;
+    // Fill in any fields added after the model was saved
+    return {
+        ...fresh, ...saved,
+        drivers: { ...fresh.drivers, ...(saved.drivers || {}) },
+        history: { ...fresh.history, ...(saved.history || {}) },
+        scenarios: saved.scenarios || fresh.scenarios
+    };
+}
+let db = loadDB();
+let charts = [];
 
 function saveDB() {
     localStorage.setItem('pb_valu8_v1', JSON.stringify(db));
@@ -239,6 +255,26 @@ const num = (v) => {
     return new Intl.NumberFormat('en-US').format(v);
 }
 
+// Shows a deduction in brackets; a negative deduction is an inflow and shows as a plain number
+const ded = (v) => (v === undefined || isNaN(v)) ? '-' : (v >= 0 ? `(${num(v)})` : num(-v));
+
+/**
+ * Discounts projected free cash flows and a Gordon-growth terminal value.
+ * With the mid-year convention each year's cash flow is discounted at t - 0.5, and the
+ * terminal value (which values cash flows from year N+1 onward, also received mid-year)
+ * is discounted at N - 0.5 so both parts use the same timing assumption.
+ */
+function discountDCF(ufcfs, waccPct, growthPct, midYear) {
+    const r = waccPct / 100, g = growthPct / 100, n = ufcfs.length;
+    const shift = midYear ? 0.5 : 0;
+    const pvs = ufcfs.map((cf, i) => cf / Math.pow(1 + r, i + 1 - shift));
+    const sumPV = pvs.reduce((a, b) => a + b, 0);
+    if (!(r > g)) return { pvs, sumPV, tv: NaN, tvPV: NaN, ev: NaN, valid: false };
+    const tv = ufcfs[n - 1] * (1 + g) / (r - g);
+    const tvPV = tv / Math.pow(1 + r, n - shift);
+    return { pvs, sumPV, tv, tvPV, ev: sumPV + tvPV, valid: true };
+}
+
 // Global Calculation Results
 let model = {};
 
@@ -264,38 +300,31 @@ function calculateModel() {
     projYears.forEach((y, i) => {
         const rev = lastRev * (1 + (s.revGrowth[i] / 100));
         const ebit = rev * (s.ebitMargin[i] / 100);
-        const tax = ebit * (s.taxRate / 100);
+        const tax = Math.max(0, ebit) * (s.taxRate / 100); // no tax credit on operating losses
         const nopat = ebit - tax;
         const da = rev * (db.drivers.daPercent / 100);
         const capex = rev * (db.drivers.capexPercent / 100);
         const nwc = rev * (db.drivers.nwcPercent / 100);
-        
         const ufcf = nopat + da - capex - nwc;
-        
-        // Discount
-        const t = i + 0.5; // Mid-year
-        const df = 1 / Math.pow((1 + s.wacc/100), t);
-        const pv = ufcf * df;
-
-        projections.push({ year: y, revenue: rev, ebit, nopat, ufcf, pv, da, capex, nwc });
+        projections.push({ year: y, revenue: rev, ebit, tax, nopat, ufcf, da, capex, nwc });
         lastRev = rev;
     });
 
-    // 2. Terminal Value
-    const lastFCF = projections[projections.length - 1].ufcf;
-    const tv = (lastFCF * (1 + s.terminalGrowth/100)) / ((s.wacc - s.terminalGrowth)/100);
-    const tvPV = tv / Math.pow((1 + s.wacc/100), 5);
-
-    // 3. Enterprise Value
-    const sumPV = projections.reduce((a, b) => a + b.pv, 0);
-    const enterpriseValue = sumPV + tvPV;
-    // Fallback for debt if undefined
-    const debt = (db.debt !== undefined) ? db.debt : 0;
-    const equityValue = enterpriseValue - debt;
-    const shares = db.shares || 1000;
+    const midYear = db.midYear !== false;
+    const dcf = discountDCF(projections.map(p => p.ufcf), s.wacc, s.terminalGrowth, midYear);
+    projections.forEach((p, i) => { p.pv = dcf.pvs[i]; });
+    const { tv, tvPV, sumPV } = dcf;
+    const enterpriseValue = dcf.ev;
+    const debt = Number(db.debt) || 0;
+    const cash = Number(db.cash) || 0;
+    const netDebt = debt - cash;
+    const equityValue = enterpriseValue - netDebt;
+    const shares = Number(db.shares) > 0 ? Number(db.shares) : 1000;
     const sharePrice = equityValue / shares;
+    const last = projections[projections.length - 1];
+    const exitMultiple = tv / (last.ebit + last.da); // TV / final-year EBITDA
 
-    model = { histYears, projYears, projections, tv, tvPV, enterpriseValue, equityValue, sharePrice, sumPV, debt };
+    model = { histYears, projYears, projections, tv, tvPV, enterpriseValue, equityValue, sharePrice, sumPV, debt, cash, netDebt, shares, exitMultiple, valid: dcf.valid, midYear };
     
     // Update Header Badge
     const badge = document.getElementById('active-scenario-badge');
@@ -365,7 +394,7 @@ function renderDashboard(container) {
                 <div class="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity"><i class="ph-fill ph-money text-6xl text-emerald-500"></i></div>
                 <div class="text-stone-400 text-xs uppercase font-bold tracking-wider mb-1">Target Share Price</div>
                 <div class="text-4xl font-bold text-emerald-400">${money(model.sharePrice)}</div>
-                <div class="text-xs text-stone-500 mt-2">Equity Value / ${num(db.shares)}M Shares</div>
+                <div class="text-xs text-stone-500 mt-2">Equity Value / ${num(model.shares)}M Shares</div>
             </div>
             
             <div class="bg-[#1c1917] border border-[#292524] p-6 rounded-xl">
@@ -384,18 +413,19 @@ function renderDashboard(container) {
             <div class="bg-[#1c1917] border border-[#292524] p-6 rounded-xl">
                 <div class="text-stone-400 text-xs uppercase font-bold tracking-wider mb-1">Terminal Value</div>
                 <div class="text-2xl font-bold text-stone-200">${money(model.tv)}</div>
-                <div class="text-xs text-stone-500 mt-2">Exit Multiple implied by <span class="text-emerald-400">${s.terminalGrowth}%</span> Growth</div>
+                <div class="text-xs text-stone-500 mt-2">${model.valid ? `Implies <span class="text-emerald-400">${model.exitMultiple.toFixed(1)}x</span> final-year EBITDA at ${s.terminalGrowth}% growth` : 'Not defined: WACC must exceed terminal growth'}</div>
             </div>
 
             <div class="bg-[#1c1917] border border-[#292524] p-6 rounded-xl">
                 <div class="text-stone-400 text-xs uppercase font-bold tracking-wider mb-1">Discount Rate (WACC)</div>
-                <div class="text-2xl font-bold text-amber-400">${s.wacc}%</div>
+                <div class="text-2xl font-bold text-amber-400" id="lbl-dash-wacc">${s.wacc}%</div>
                 <input type="range" min="5" max="20" step="0.1" value="${s.wacc}" 
                     class="w-full mt-2 h-1 appearance-none cursor-pointer"
-                    oninput="updateSetting('wacc', this.value)">
+                    oninput="liveLabel('lbl-dash-wacc', this.value + '%')" onchange="updateSetting('wacc', this.value)">
             </div>
         </div>
 
+        ${model.valid ? '' : `<div class="mb-6 p-4 rounded-xl border border-red-900/50 bg-red-900/20 text-red-300 text-sm">The discount rate (${s.wacc}%) must be higher than terminal growth (${s.terminalGrowth}%) for the perpetuity formula to give a value. Adjust the inputs in Scenarios &amp; Drivers.</div>`}
         <!-- Charts Row -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-[#1c1917] border border-[#292524] p-6 rounded-xl">
@@ -410,6 +440,7 @@ function renderDashboard(container) {
     `;
 
     setTimeout(() => {
+        charts.forEach(c => c.destroy()); charts = [];
         const commonOptions = {
             plugins: { legend: { display: false } },
             scales: { y: { grid: { color: '#292524' }, ticks: { color: '#78716c' } }, x: { grid: { display: false }, ticks: { color: '#78716c' } } }
@@ -417,24 +448,24 @@ function renderDashboard(container) {
 
         const fcfCanvas = document.getElementById('fcfChart');
         if (fcfCanvas) {
-            new Chart(fcfCanvas, {
+            charts.push(new Chart(fcfCanvas, {
                 type: 'bar',
                 data: {
                     labels: model.projYears,
                     datasets: [{ label: 'UFCF', data: model.projections.map(p => p.ufcf), backgroundColor: '#10b981', borderRadius: 4 }]
                 },
                 options: commonOptions
-            });
+            }));
         }
 
         const waterfallCanvas = document.getElementById('waterfallChart');
         if (waterfallCanvas) {
-            new Chart(waterfallCanvas, {
+            charts.push(new Chart(waterfallCanvas, {
                 type: 'bar',
                 data: {
-                    labels: ['PV of Cash Flows', 'PV of Terminal Val', 'Enterprise Value', 'Less: Debt', 'Equity Value'],
+                    labels: ['PV of Cash Flows', 'PV of Terminal Val', 'Enterprise Value', 'Less: Net Debt', 'Equity Value'],
                     datasets: [{
-                        data: [model.sumPV, model.tvPV, model.enterpriseValue, -model.debt, model.equityValue],
+                        data: [model.sumPV, model.tvPV, model.enterpriseValue, -model.netDebt, model.equityValue],
                         backgroundColor: ['#10b981', '#6366f1', '#f59e0b', '#ef4444', '#3b82f6']
                     }]
                 },
@@ -446,7 +477,7 @@ function renderDashboard(container) {
                         x: { grid: { display: false }, ticks: { display: false } } 
                     }
                 }
-            });
+            }));
         }
     }, 200);
 }
@@ -510,19 +541,19 @@ function renderModel(container) {
                              ${ebitRow.map((v, i) => `<td class="p-4 text-xs text-stone-500">${((v/revRow[i])*100).toFixed(1)}%</td>`).join('')}
                         </tr>
                         <tr><td class="p-4 text-left sticky-col bg-[#1c1917] border-r border-[#292524]">(-) Taxes</td>
-                             ${ebitRow.map(v => `<td class="p-4 text-red-400">(${num(v * (s.taxRate/100))})</td>`).join('')}
+                             ${ebitRow.map(v => `<td class="p-4 text-red-400">(${num(Math.max(0, v) * (s.taxRate/100))})</td>`).join('')}
                         </tr>
                          <tr class="font-bold border-t border-stone-700"><td class="p-4 text-left sticky-col bg-[#1c1917] border-r border-[#292524]">NOPAT</td>
-                             ${ebitRow.map(v => `<td class="p-4">${num(v * (1-(s.taxRate/100)))}</td>`).join('')}
+                             ${ebitRow.map(v => `<td class="p-4">${num(v - Math.max(0, v) * (s.taxRate/100))}</td>`).join('')}
                         </tr>
                         <tr><td class="p-4 text-left sticky-col bg-[#1c1917] border-r border-[#292524]">(+) D&A</td>
                              ${[...db.history.da, ...model.projections.map(p => p.da)].map(v => `<td class="p-4">${num(v)}</td>`).join('')}
                         </tr>
                          <tr><td class="p-4 text-left sticky-col bg-[#1c1917] border-r border-[#292524]">(-) CapEx</td>
-                             ${[...db.history.capex, ...model.projections.map(p => p.capex)].map(v => `<td class="p-4 text-red-400">(${num(v)})</td>`).join('')}
+                             ${[...db.history.capex, ...model.projections.map(p => p.capex)].map(v => `<td class="p-4 text-red-400">${ded(v)}</td>`).join('')}
                         </tr>
                          <tr><td class="p-4 text-left sticky-col bg-[#1c1917] border-r border-[#292524]">(-) Change in NWC</td>
-                             ${[...db.history.nwcChange, ...model.projections.map(p => p.nwc)].map(v => `<td class="p-4 text-red-400">(${num(v)})</td>`).join('')}
+                             ${[...db.history.nwcChange, ...model.projections.map(p => p.nwc)].map(v => `<td class="p-4 ${v >= 0 ? 'text-red-400' : 'text-emerald-400'}">${ded(v)}</td>`).join('')}
                         </tr>
                         <tr class="bg-emerald-900/10 font-bold border-t-2 border-emerald-900/50">
                             <td class="p-4 text-left sticky-col bg-[#1c1917] border-r border-[#292524] text-emerald-400">Unlevered Free Cash Flow</td>
@@ -554,25 +585,25 @@ function renderAssumptions(container) {
                 <div>
                     <div class="flex justify-between mb-2">
                         <label class="text-sm text-stone-400">WACC (Discount Rate)</label>
-                        <span class="font-bold text-amber-400">${s.wacc}%</span>
+                        <span class="font-bold text-amber-400" id="lbl-wacc">${s.wacc}%</span>
                     </div>
-                    <input type="range" min="5" max="20" step="0.1" value="${s.wacc}" class="w-full" oninput="updateSetting('wacc', this.value)">
+                    <input type="range" min="5" max="20" step="0.1" value="${s.wacc}" class="w-full" oninput="liveLabel('lbl-wacc', this.value + '%')" onchange="updateSetting('wacc', this.value)">
                 </div>
 
                 <div>
                     <div class="flex justify-between mb-2">
                         <label class="text-sm text-stone-400">Terminal Growth Rate</label>
-                        <span class="font-bold text-emerald-400">${s.terminalGrowth}%</span>
+                        <span class="font-bold text-emerald-400" id="lbl-tg">${s.terminalGrowth}%</span>
                     </div>
-                    <input type="range" min="0" max="6" step="0.1" value="${s.terminalGrowth}" class="w-full" oninput="updateSetting('terminalGrowth', this.value)">
+                    <input type="range" min="0" max="6" step="0.1" value="${s.terminalGrowth}" class="w-full" oninput="liveLabel('lbl-tg', this.value + '%')" onchange="updateSetting('terminalGrowth', this.value)">
                 </div>
 
                 <div>
                     <div class="flex justify-between mb-2">
                         <label class="text-sm text-stone-400">Tax Rate</label>
-                        <span class="font-bold text-stone-200">${s.taxRate}%</span>
+                        <span class="font-bold text-stone-200" id="lbl-tax">${s.taxRate}%</span>
                     </div>
-                    <input type="range" min="0" max="40" step="1" value="${s.taxRate}" class="w-full" oninput="updateSetting('taxRate', this.value)">
+                    <input type="range" min="0" max="40" step="1" value="${s.taxRate}" class="w-full" oninput="liveLabel('lbl-tax', this.value + '%')" onchange="updateSetting('taxRate', this.value)">
                 </div>
             </div>
 
@@ -588,9 +619,9 @@ function renderAssumptions(container) {
                         <div class="grid grid-cols-4 items-center gap-4">
                             <div class="text-sm font-bold text-stone-500">${model.projYears[i]}</div>
                             <div class="col-span-2">
-                                <input type="range" min="-10" max="50" value="${g}" class="w-full" oninput="updateGrowth(${i}, this.value)">
+                                <input type="range" min="-10" max="50" value="${g}" class="w-full" oninput="liveLabel('lbl-g-${i}', this.value + '%')" onchange="updateGrowth(${i}, this.value)">
                             </div>
-                            <div class="text-right text-sm text-emerald-400">${g}%</div>
+                            <div class="text-right text-sm text-emerald-400" id="lbl-g-${i}">${g}%</div>
                         </div>
                     `).join('')}
                 </div>
@@ -601,9 +632,9 @@ function renderAssumptions(container) {
                         <div class="grid grid-cols-4 items-center gap-4">
                             <div class="text-sm font-bold text-stone-500">${model.projYears[i]}</div>
                             <div class="col-span-2">
-                                <input type="range" min="0" max="40" step="0.5" value="${m}" class="w-full" oninput="updateMargin(${i}, this.value)">
+                                <input type="range" min="0" max="40" step="0.5" value="${m}" class="w-full" oninput="liveLabel('lbl-m-${i}', this.value + '%')" onchange="updateMargin(${i}, this.value)">
                             </div>
-                            <div class="text-right text-sm text-indigo-400">${m}%</div>
+                            <div class="text-right text-sm text-indigo-400" id="lbl-m-${i}">${m}%</div>
                         </div>
                     `).join('')}
                 </div>
@@ -639,6 +670,29 @@ function renderSettings(container) {
                     </div>
                 </div>
 
+                <div class="grid grid-cols-3 gap-6">
+                    <div>
+                        <label class="block text-sm text-stone-400 mb-2">Total Debt (M)</label>
+                        <input type="number" value="${db.debt}" onchange="updateNumber('debt', this.value)"
+                            class="w-full bg-[#141210] border border-[#292524] rounded-lg px-4 py-2 text-white focus:border-emerald-500 outline-none transition-colors">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-stone-400 mb-2">Cash &amp; Equivalents (M)</label>
+                        <input type="number" value="${db.cash}" onchange="updateNumber('cash', this.value)"
+                            class="w-full bg-[#141210] border border-[#292524] rounded-lg px-4 py-2 text-white focus:border-emerald-500 outline-none transition-colors">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-stone-400 mb-2">Diluted Shares (M)</label>
+                        <input type="number" min="0" value="${db.shares}" onchange="updateNumber('shares', this.value)"
+                            class="w-full bg-[#141210] border border-[#292524] rounded-lg px-4 py-2 text-white focus:border-emerald-500 outline-none transition-colors">
+                    </div>
+                </div>
+
+                <label class="flex items-center gap-3 text-sm text-stone-300">
+                    <input type="checkbox" ${db.midYear !== false ? 'checked' : ''} onchange="updateGlobal('midYear', this.checked)">
+                    Mid-year discounting convention (cash flows arrive mid-year; terminal value discounted consistently)
+                </label>
+
                 <div class="pt-6 border-t border-[#292524]">
                     <h3 class="text-sm font-bold text-stone-200 mb-4">Danger Zone</h3>
                     <button onclick="resetData()" class="px-4 py-2 bg-red-900/20 hover:bg-red-900/40 text-red-400 rounded-lg text-sm border border-red-900/30">
@@ -658,7 +712,7 @@ function renderSensitivity(container) {
     
     let html = `
         <h2 class="text-2xl font-bold text-white mb-6">Sensitivity Matrix</h2>
-        <p class="text-stone-400 mb-6">Impact of WACC and Terminal Growth on Enterprise Value (Millions).</p>
+        <p class="text-stone-400 mb-6">Impact of WACC and Terminal Growth on Enterprise Value (Millions). Cells marked n/a have WACC at or below terminal growth.</p>
         
         <div class="overflow-x-auto rounded-xl border border-[#292524]">
             <table class="w-full text-center border-collapse">
@@ -681,18 +735,11 @@ function renderSensitivity(container) {
         growthSteps.forEach(g => {
             const tempWacc = s.wacc + w;
             const tempG = s.terminalGrowth + g;
-            const lastFCF = model.projections[4].ufcf;
-            const tv = (lastFCF * (1 + tempG/100)) / ((tempWacc - tempG)/100);
-            const tvPV = tv / Math.pow((1 + tempWacc/100), 5);
-            
-            let sumPV = 0;
-            model.projections.forEach((p, i) => { sumPV += p.ufcf / Math.pow((1 + tempWacc/100), i + 0.5); });
-            
-            const val = sumPV + tvPV;
+            const val = discountDCF(model.projections.map(p => p.ufcf), tempWacc, tempG, model.midYear).ev;
             const isBase = (w === 0 && g === 0);
             const color = val > model.enterpriseValue ? 'text-emerald-400 bg-emerald-900/10' : (val < model.enterpriseValue ? 'text-red-400 bg-red-900/10' : 'text-white bg-[#292524]');
             
-            html += `<td class="p-4 border border-[#292524] font-mono font-bold ${color} ${isBase ? 'ring-2 ring-emerald-500 inset-0' : ''}">${money(val)}</td>`;
+            html += `<td class="p-4 border border-[#292524] font-mono font-bold ${color} ${isBase ? 'ring-2 ring-emerald-500 inset-0' : ''}">${isNaN(val) ? 'n/a' : money(val)}</td>`;
         });
         html += `</tr>`;
     });
@@ -740,6 +787,8 @@ function renderReport(container) {
                     <div>
                         <h3 class="font-bold border-b border-gray-300 mb-2">Valuation Output</h3>
                         <div class="flex justify-between mb-1"><span>Enterprise Value:</span> <span>${money(model.enterpriseValue)}</span></div>
+                        <div class="flex justify-between mb-1"><span>Less: Debt:</span> <span>(${money(model.debt)})</span></div>
+                        <div class="flex justify-between mb-1"><span>Plus: Cash:</span> <span>${money(model.cash)}</span></div>
                         <div class="flex justify-between mb-1"><span>Equity Value:</span> <span>${money(model.equityValue)}</span></div>
                         <div class="flex justify-between mb-1"><span>PV of FCF (5yr):</span> <span>${money(model.sumPV)}</span></div>
                     </div>
@@ -788,6 +837,14 @@ function renderDocs(container) {
                 <li><strong>Bear Case:</strong> Pessimistic view (Recession, Margin compression).</li>
             </ul>
             <p>Switch between them on the Dashboard to instantly see the impact on Share Price.</p>
+
+            <h3>4. Method Notes</h3>
+            <ul>
+                <li><strong>Discounting:</strong> by default cash flows are assumed to arrive mid-year, so year <em>t</em> is discounted at <em>t</em> − 0.5 and the terminal value at <em>N</em> − 0.5. Turn this off in Global Settings for end-of-year discounting.</li>
+                <li><strong>Terminal value:</strong> Gordon growth on final-year free cash flow. It is only defined when WACC is above terminal growth.</li>
+                <li><strong>Equity bridge:</strong> Equity Value = Enterprise Value − Debt + Cash. Set debt, cash and diluted shares in Global Settings.</li>
+                <li><strong>Taxes:</strong> no tax credit is taken on negative EBIT.</li>
+            </ul>
         </div>
     `;
 }
@@ -807,21 +864,39 @@ function saveAsNewScenario() {
     }
 }
 
+// Updates a value label while a slider is dragged; the model recalculates on release
+function liveLabel(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.innerText = text;
+}
+function toNumber(val) {
+    const n = parseFloat(val);
+    return isNaN(n) ? null : n;
+}
 function updateSetting(key, val) {
-    db.scenarios[db.currentScenario][key] = parseFloat(val);
+    const n = toNumber(val); if (n === null) return renderCurrentView();
+    db.scenarios[db.currentScenario][key] = n;
     saveDB();
 }
 function updateGrowth(idx, val) {
-    db.scenarios[db.currentScenario].revGrowth[idx] = parseFloat(val);
+    const n = toNumber(val); if (n === null) return renderCurrentView();
+    db.scenarios[db.currentScenario].revGrowth[idx] = n;
     saveDB();
 }
 function updateMargin(idx, val) {
-    db.scenarios[db.currentScenario].ebitMargin[idx] = parseFloat(val);
+    const n = toNumber(val); if (n === null) return renderCurrentView();
+    db.scenarios[db.currentScenario].ebitMargin[idx] = n;
+    saveDB();
+}
+function updateNumber(key, val) {
+    const n = toNumber(val); if (n === null) return renderCurrentView();
+    db[key] = n;
     saveDB();
 }
 
 function updateHistory(metric, index, value) {
-    db.history[metric][index] = parseFloat(value);
+    const n = toNumber(value); if (n === null) return renderCurrentView();
+    db.history[metric][index] = n;
     saveDB();
 }
 
