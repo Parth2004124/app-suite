@@ -204,7 +204,7 @@ const DEFAULT_DB = {
   items: [
     // --- Finished Goods ---
     { id: '0011', name: 'Thar', type: 'FG', uom: 'unit', cost: 0, stock: 213, price: 1800000, wh: 'PUN-SN-001' },
-    { id: '0012', name: 'Bolero', type: 'FG', uom: 'unit', cost: 0, stock: 108, price: 1500000, wh: 'PUN-SW-001' },
+    { id: '0012', name: 'Bolero', type: 'FG', uom: 'unit', cost: 0, stock: 108, price: 1900000, wh: 'PUN-SW-001' },
     { id: '0013', name: 'XUV', type: 'FG', uom: 'unit', cost: 0, stock: 79, price: 2800000, wh: 'PUN-SN-001' },
     
     // --- Raw Materials ---
@@ -263,7 +263,7 @@ const DEFAULT_DB = {
 };
 
 // Initialize DB
-let db = JSON.parse(localStorage.getItem('nexus_erp_mahindra_v1')) || DEFAULT_DB;
+let db = JSON.parse(localStorage.getItem('nexus_erp_mahindra_v2')) || DEFAULT_DB;
 
 // Initialize Date Picker
 document.getElementById('erp-date').value = db.systemDate || '2025-02-12';
@@ -272,7 +272,7 @@ document.getElementById('erp-date').value = db.systemDate || '2025-02-12';
 checkNotifications();
 
 function saveDB() {
-  localStorage.setItem('nexus_erp_mahindra_v1', JSON.stringify(db));
+  localStorage.setItem('nexus_erp_mahindra_v2', JSON.stringify(db));
   checkNotifications();
 }
 
@@ -283,7 +283,7 @@ function updateSystemDate(val) {
 
 function resetData() {
   if(confirm('Reset all ERP data to default Mahindra MRP Model? This cannot be undone.')) {
-    localStorage.removeItem('nexus_erp_mahindra_v1');
+    localStorage.removeItem('nexus_erp_mahindra_v2');
     location.reload();
   }
 }
@@ -302,6 +302,33 @@ function exportData() {
 const formatMoney = v => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 const formatNum = v => new Intl.NumberFormat('en-IN').format(v);
 const uuid = () => Math.random().toString(36).substr(2, 6).toUpperCase();
+const escapeHtml = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Unit cost of a finished good = BOM material cost + labour per unit (from its bill of materials).
+function bomCosts(fgId) {
+    const bom = db.boms.find(b => b.fgId === fgId);
+    if (!bom) return { material: 0, labour: 0, total: 0 };
+    const material = bom.components.reduce((s, c) => s + c.qty * (db.items.find(i => i.id === c.itemId)?.cost || 0), 0) / (bom.batchQty || 1);
+    const labour = (bom.labourCost || 0) / (bom.batchQty || 1);
+    return { material, labour, total: material + labour };
+}
+const unitCost = item => item.type === 'FG' ? bomCosts(item.id).total : item.cost;
+
+// Sample monthly sales history used by Analytics and the MPS forecast column.
+const SALES_HISTORY = {
+    months: ['Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'],
+    series: { '0011': [5011, 4055, 4300, 4478, 7500, 6689], '0012': [3200, 2900, 2870, 2670, 3720, 3315], '0013': [5700, 5320, 5115, 4700, 6100, 5441] }
+};
+// Ordinary least squares on (month index, units): returns slope, intercept, R² and a forecast helper.
+function linearTrend(ys) {
+    const n = ys.length, xs = ys.map((_, i) => i);
+    const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0, syy = 0;
+    xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; syy += (ys[i] - my) ** 2; });
+    const slope = sxy / sxx, intercept = my - slope * mx;
+    const r2 = syy === 0 ? 1 : (sxy * sxy) / (sxx * syy);
+    return { slope, intercept, r2, mean: my, at: x => intercept + slope * x };
+}
 
 /**
  * ==========================================
@@ -400,7 +427,7 @@ function renderDocs(container) {
             <h3 class="text-xl font-bold mt-8 mb-4 text-indigo-400">1. Getting Started</h3>
             <p>PB ERP is a <strong>Single-File Application</strong>. It runs entirely within your web browser without needing a server or database installation.</p>
             <ul>
-                <li><strong>To Run:</strong> Simply open the <code class="bg-slate-800 px-1 py-0.5 rounded text-indigo-300 font-mono text-sm">MiniERP_System_v1.html</code> file in any modern web browser.</li>
+                <li><strong>To Run:</strong> Simply open this page in any modern web browser.</li>
                 <li><strong>Data Saving:</strong> All data is saved automatically to your browser's <strong>Local Storage</strong>. If you close the tab and reopen it, your data will persist.</li>
                 <li><strong>Reset:</strong> To wipe all data and return to the default "Mahindra Model," click the <strong>Reset Database</strong> button in the sidebar (or bottom menu on mobile).</li>
             </ul>
@@ -408,7 +435,7 @@ function renderDocs(container) {
             <h3 class="text-xl font-bold mt-8 mb-4 text-indigo-400">2. The Dashboard (Startup Command Center)</h3>
             <p>The dashboard is designed for high-level visibility into your startup's health.</p>
             <ul>
-                <li><strong>Financial Runway:</strong> The large card at the top left shows your <strong>Runway in Months</strong>. It calculates this by dividing your <strong>Current Cash Balance</strong> by your <strong>Burn Rate</strong> (average of recent purchases). <em>Tip:</em> Keep this number above 6 months for safety.</li>
+                <li><strong>Financial Runway:</strong> The large card at the top left shows your <strong>Runway in Months</strong>. It calculates this by dividing your <strong>Current Cash Balance</strong> by your <strong>Burn Rate</strong> (purchase and labour outflows in the 30 days up to the system date; ₹5 crore a month is assumed when there are none). <em>Tip:</em> Keep this number above 6 months for safety.</li>
                 <li><strong>Team Tasks:</strong> A simple "Sticky Note" area. Click the <strong>+</strong> button to add a reminder (e.g., "Call Vendor X"). Check the box to mark it done.</li>
                 <li><strong>Quick Actions:</strong> One-click buttons to jump straight to common tasks like <strong>Order Material</strong> or <strong>New Sale</strong>.</li>
                 <li><strong>Active Production:</strong> A snapshot of what is currently on the shop floor. Click "View Board" to manage these jobs.</li>
@@ -461,13 +488,13 @@ function renderDocs(container) {
             <ul>
                 <li>This module projects your cash flow based on the production plan.</li>
                 <li><strong>Inflows:</strong> Projected revenue from selling the planned vehicles.</li>
-                <li><strong>Outflows:</strong> Estimated cost of buying materials for those vehicles.</li>
+                <li><strong>Outflows:</strong> Materials (from each bill of materials) plus labour per vehicle. Overheads, taxes and payment timing are not included.</li>
                 <li><strong>Net Flow:</strong> Shows if you will be cash-positive or negative for the cycle.</li>
             </ul>
 
             <h4 class="text-lg font-bold mt-6 mb-3 text-white">B. Analytics</h4>
             <ul>
-                <li>View the <strong>Regression Analysis</strong> chart to see demand trends over the last 6 months (Sep - Feb).</li>
+                <li>View the <strong>Demand Trend</strong> chart: actual sample sales for Sep - Feb, with a least-squares trend line per model extended to March. The table lists each trend's slope and R².</li>
                 <li>Identify your top-performing products (e.g., Thar vs. XUV).</li>
             </ul>
 
@@ -497,12 +524,16 @@ function renderDocs(container) {
  * ==========================================
  */
 function renderDashboard(container) {
-  const fgVal = db.items.filter(i=>i.type==='FG').reduce((acc,i)=>acc+(i.stock*i.price),0);
+  const fgVal = db.items.filter(i=>i.type==='FG').reduce((acc,i)=>acc+(i.stock*unitCost(i)),0); // at cost, not selling price
   const rmVal = db.items.filter(i=>i.type==='RM').reduce((acc,i)=>acc+(i.stock*i.cost),0);
   
-  const recentPurchases = db.transactions.filter(t => t.type === 'PURCHASE').slice(-5);
-  const burnTotal = recentPurchases.reduce((acc, t) => acc + Math.abs(t.amount), 0);
-  const burnRate = burnTotal > 0 ? burnTotal : 50000000;
+  // Burn rate = cash outflows (purchases and labour) dated in the 30 days up to the system date.
+  const sysDate = new Date(db.systemDate);
+  const burnTotal = db.transactions
+      .filter(t => t.amount < 0 && (sysDate - new Date(t.date)) / 86400000 <= 30 && new Date(t.date) <= sysDate)
+      .reduce((acc, t) => acc + Math.abs(t.amount), 0);
+  const burnAssumed = burnTotal === 0;
+  const burnRate = burnAssumed ? 50000000 : burnTotal;
   const runwayMonths = (db.balance / burnRate).toFixed(1);
 
   container.innerHTML = `
@@ -514,7 +545,7 @@ function renderDashboard(container) {
             <div class="relative z-10">
                 <div class="text-indigo-200 text-xs uppercase font-bold tracking-wider mb-1">Financial Runway</div>
                 <div class="text-3xl font-bold text-white mb-1">~${runwayMonths} Months</div>
-                <div class="text-xs text-indigo-300">Based on recent burn rate of ${formatMoney(burnRate)}/mo</div>
+                <div class="text-xs text-indigo-300">${burnAssumed ? `No outflows in the last 30 days; assumed burn of ${formatMoney(burnRate)}/mo` : `Based on outflows of ${formatMoney(burnRate)} in the last 30 days`}</div>
             </div>
             <div class="mt-4 pt-4 border-t border-indigo-800/50 flex justify-between items-center">
                 <span class="text-xs text-indigo-300">Current Balance</span>
@@ -526,7 +557,7 @@ function renderDashboard(container) {
         <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl shadow-lg">
              <div class="flex justify-between items-start mb-4">
                 <div>
-                    <div class="text-slate-400 text-xs uppercase font-bold tracking-wider mb-1">Total Assets</div>
+                    <div class="text-slate-400 text-xs uppercase font-bold tracking-wider mb-1">Inventory Value (at cost)</div>
                     <div class="text-2xl font-bold text-blue-400">${formatMoney(fgVal + rmVal)}</div>
                 </div>
                 <div class="p-2 bg-slate-800 rounded text-slate-400"><i class="ph-fill ph-warehouse text-xl"></i></div>
@@ -553,7 +584,7 @@ function renderDashboard(container) {
                 ${db.tasks.map(t => `
                     <div class="flex items-center gap-2 group">
                         <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTask(${t.id})" class="accent-indigo-500 rounded cursor-pointer">
-                        <span class="text-sm ${t.done ? 'line-through text-slate-600' : 'text-slate-300'} flex-1">${t.text}</span>
+                        <span class="text-sm ${t.done ? 'line-through text-slate-600' : 'text-slate-300'} flex-1">${escapeHtml(t.text)}</span>
                         <button onclick="deleteTask(${t.id})" class="text-slate-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"><i class="ph-bold ph-x"></i></button>
                     </div>
                 `).join('')}
@@ -654,57 +685,71 @@ window.deleteTask = (id) => {
  * ==========================================
  */
 function renderAnalytics(container) {
-  const chartData = {
-    months: ['Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'],
-    thar: [5011, 4055, 4300, 4478, 7500, 6689],
-    bolero: [3200, 2900, 2870, 2670, 3720, 3315],
-    xuv: [5700, 5320, 5115, 4700, 6100, 5441]
-  };
+    const models = db.items.filter(i => i.type === 'FG' && SALES_HISTORY.series[i.id]);
+    const colors = { '0011': '#6366f1', '0012': '#10b981', '0013': '#f59e0b' };
+    const months = SALES_HISTORY.months, nextLabel = 'Mar (trend)';
+    const stats = models.map(m => {
+        const ys = SALES_HISTORY.series[m.id], t = linearTrend(ys);
+        return { m, ys, t, forecast: Math.round(t.at(ys.length)) };
+    });
+    const janIdx = months.indexOf('Jan');
+    const top = stats.reduce((a, b) => (b.ys[janIdx] > a.ys[janIdx] ? b : a));
+    const fastest = stats.reduce((a, b) => (b.t.slope > a.t.slope ? b : a));
 
-  container.innerHTML = `
+    container.innerHTML = `
     <h2 class="text-2xl font-bold mb-6">Sales Analytics & Forecasting</h2>
-    
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <div class="col-span-2 bg-slate-900 border border-slate-800 p-6 rounded-xl">
-            <h3 class="font-bold text-lg mb-4">Regression Analysis (Demand Trend)</h3>
+            <h3 class="font-bold text-lg mb-1">Demand Trend (Linear Regression)</h3>
+            <p class="text-xs text-slate-500 mb-4">Solid lines: monthly sales (sample data). Dashed lines: least-squares trend, extended one month.</p>
             <canvas id="regressionChart" height="250"></canvas>
         </div>
-        <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl flex flex-col justify-center">
-             <div class="mb-6">
+        <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl flex flex-col justify-center gap-6">
+             <div>
                 <div class="text-xs text-slate-500 uppercase font-bold">Top Performer (Jan)</div>
-                <div class="text-2xl font-bold text-white">Thar</div>
-                <div class="text-emerald-400 font-mono">7,500 Units</div>
+                <div class="text-2xl font-bold text-white">${top.m.name}</div>
+                <div class="text-emerald-400 font-mono">${formatNum(top.ys[janIdx])} Units</div>
              </div>
              <div>
-                <div class="text-xs text-slate-500 uppercase font-bold">Steady Growth</div>
-                <div class="text-2xl font-bold text-white">XUV</div>
-                <div class="text-blue-400 font-mono">Avg 5,300/mo</div>
+                <div class="text-xs text-slate-500 uppercase font-bold">Steepest Upward Trend</div>
+                <div class="text-2xl font-bold text-white">${fastest.m.name}</div>
+                <div class="text-blue-400 font-mono">${fastest.t.slope >= 0 ? '+' : ''}${formatNum(Math.round(fastest.t.slope))} units/mo · R² ${fastest.t.r2.toFixed(2)}</div>
              </div>
         </div>
     </div>
-  `;
+    <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-sm">
+            <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold">
+                <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">6-Month Avg</th><th class="p-3 text-right">Trend / Month</th><th class="p-3 text-right">R²</th><th class="p-3 text-right">March Trend</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+                ${stats.map(s => `<tr><td class="p-3 font-medium">${s.m.name}</td><td class="p-3 text-right font-mono">${formatNum(Math.round(s.t.mean))}</td><td class="p-3 text-right font-mono ${s.t.slope >= 0 ? 'text-emerald-400' : 'text-red-400'}">${s.t.slope >= 0 ? '+' : ''}${formatNum(Math.round(s.t.slope))}</td><td class="p-3 text-right font-mono">${s.t.r2.toFixed(2)}</td><td class="p-3 text-right font-mono text-amber-400">${formatNum(s.forecast)}</td></tr>`).join('')}
+            </tbody>
+        </table>
+        <p class="p-3 text-xs text-slate-500 border-t border-slate-800">Six data points give a rough trend only. A low R² means the straight line explains little of the month-to-month variation.</p>
+    </div>
+    `;
 
-  setTimeout(() => {
-    new Chart(document.getElementById('regressionChart'), {
-        type: 'line',
-        data: {
-            labels: chartData.months,
-            datasets: [
-                { label: 'Thar', data: chartData.thar, borderColor: '#6366f1', tension: 0.4 },
-                { label: 'Bolero', data: chartData.bolero, borderColor: '#10b981', tension: 0.4 },
-                { label: 'XUV', data: chartData.xuv, borderColor: '#f59e0b', tension: 0.4 }
-            ]
-        },
-        options: {
-            responsive: true,
-            plugins: { legend: { labels: { color: '#94a3b8' } } },
-            scales: {
-                y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } },
-                x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+    setTimeout(() => {
+        const datasets = [];
+        stats.forEach(s => {
+            const c = colors[s.m.id] || '#94a3b8';
+            datasets.push({ label: s.m.name, data: [...s.ys, null], borderColor: c, backgroundColor: c, tension: 0.3 });
+            datasets.push({ label: `${s.m.name} trend`, data: [...s.ys.map((_, i) => Math.round(s.t.at(i))), s.forecast], borderColor: c, borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5, fill: false });
+        });
+        new Chart(document.getElementById('regressionChart'), {
+            type: 'line',
+            data: { labels: [...months, nextLabel], datasets },
+            options: {
+                responsive: true,
+                plugins: { legend: { labels: { color: '#94a3b8', filter: item => !item.text.endsWith('trend') } } },
+                scales: {
+                    y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } },
+                    x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+                }
             }
-        }
-    });
-  }, 100);
+        });
+    }, 100);
 }
 
 /**
@@ -715,7 +760,8 @@ function renderAnalytics(container) {
 function renderProduction(container) {
     const planned = db.workOrders.filter(w => w.status === 'Planned');
     const inProgress = db.workOrders.filter(w => w.status === 'In Progress');
-    const done = db.workOrders.filter(w => w.status === 'Done').slice(0, 10); // Show last 10 done
+    const doneAll = db.workOrders.filter(w => w.status === 'Done');
+    const done = doneAll.slice(-10); // show the 10 most recent
 
     const card = (w, color) => {
         const fg = db.items.find(i => i.id === w.fgId);
@@ -769,7 +815,7 @@ function renderProduction(container) {
          <div class="bg-slate-900/50 border border-slate-800 rounded-xl flex flex-col">
             <div class="p-3 border-b border-slate-800 font-bold text-sm text-emerald-400 uppercase tracking-wider flex justify-between">
                 <span>Completed</span>
-                <span class="bg-emerald-900/30 px-2 rounded text-emerald-300">${done.length}</span>
+                <span class="bg-emerald-900/30 px-2 rounded text-emerald-300">${doneAll.length}</span>
             </div>
             <div class="p-3 overflow-y-auto flex-1 bg-emerald-900/5">
                 ${done.map(w => card(w, 'border-emerald-500')).join('')}
@@ -803,6 +849,8 @@ window.completeOrder = (id) => {
     }
 
     if(!possible) return alert("Critical: Not enough Raw Materials to complete this batch!");
+    const labourTotal = bom ? (bom.labourCost || 0) / (bom.batchQty || 1) * order.qty : 0;
+    if(labourTotal > db.balance) return alert("Insufficient funds to pay labour for this batch!");
 
     // 2. Consume RM
     if(bom) {
@@ -827,6 +875,10 @@ window.completeOrder = (id) => {
         desc: `Completed WO #${order.id}: ${order.qty} ${fg.name}`, 
         amount: 0 
     });
+    if (labourTotal > 0) {
+        db.balance -= labourTotal;
+        db.transactions.push({ type: 'LABOUR', date: db.systemDate, desc: `Labour for WO #${order.id}`, amount: -labourTotal });
+    }
 
     saveDB();
     router('production');
@@ -874,19 +926,21 @@ function renderPlanning(container) {
         <div class="flex flex-col gap-6">
             <div>
                 <h2 class="text-2xl font-bold mb-2">Master Production Schedule</h2>
-                <p class="text-slate-400 text-sm">Planned quantities for February (Regression adjusted)</p>
+                <p class="text-slate-400 text-sm">Planned quantities for February and March, with the March demand trend from Analytics for comparison</p>
             </div>
             
             <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
                 <table class="w-full text-sm">
                     <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold">
-                        <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">Feb Qty</th><th class="p-3 text-right">Mar Qty</th></tr>
+                        <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">Feb Qty</th><th class="p-3 text-right">Mar Qty</th><th class="p-3 text-right">Mar Trend</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-800">
                         ${fgs.map(fg => {
                             const febQ = febPlan.plans.find(p=>p.fgId===fg.id)?.qty || 0;
                             const marQ = db.mps.find(m=>m.month==='March').plans.find(p=>p.fgId===fg.id)?.qty || 0;
-                            return `<tr><td class="p-3 font-medium">${fg.name}</td><td class="p-3 text-right font-mono text-indigo-300 bg-slate-800/30">${formatNum(febQ)}</td><td class="p-3 text-right font-mono text-slate-500">${formatNum(marQ)}</td></tr>`;
+                            const hist = SALES_HISTORY.series[fg.id];
+                            const trendQ = hist ? Math.round(linearTrend(hist).at(hist.length)) : null;
+                            return `<tr><td class="p-3 font-medium">${fg.name}</td><td class="p-3 text-right font-mono text-indigo-300 bg-slate-800/30">${formatNum(febQ)}</td><td class="p-3 text-right font-mono text-slate-500">${formatNum(marQ)}</td><td class="p-3 text-right font-mono text-amber-400">${trendQ === null ? '-' : formatNum(trendQ)}</td></tr>`;
                         }).join('')}
                     </tbody>
                 </table>
@@ -919,6 +973,10 @@ function renderPlanning(container) {
 
 window.generateWorkOrders = () => {
     const febPlan = db.mps.find(m => m.month === 'February');
+    if (db.workOrders.some(w => w.plan === 'February')) {
+        alert('The February plan has already been released. See the Production Floor.');
+        return router('production');
+    }
     if(!confirm(`Create ${febPlan.plans.length} Work Orders based on Feb Plan?`)) return;
 
     febPlan.plans.forEach(p => {
@@ -929,6 +987,7 @@ window.generateWorkOrders = () => {
             fgId: p.fgId,
             qty: p.qty,
             status: 'Planned',
+            plan: 'February',
             startDate: db.systemDate
         });
     });
@@ -974,8 +1033,8 @@ function renderInventory(container) {
                 <td class="p-4 font-medium text-white">${item.name}</td>
                 <td class="p-4"><span class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide border ${item.type === 'RM' ? 'border-amber-900/50 bg-amber-900/20 text-amber-500' : 'border-blue-900/50 bg-blue-900/20 text-blue-400'}">${item.type}</span></td>
                 <td class="p-4 text-slate-400 text-xs">${item.wh || '-'}</td>
-                <td class="p-4 text-right ${item.stock < 100 ? 'text-red-400 font-bold' : 'text-slate-300'}">${formatNum(item.stock)} <span class="text-slate-600 text-[10px]">${item.uom}</span></td>
-                <td class="p-4 text-right text-slate-300">${formatMoney(item.cost)}</td>
+                <td class="p-4 text-right ${item.type === 'RM' && item.stock < 100 ? 'text-red-400 font-bold' : 'text-slate-300'}">${formatNum(item.stock)} <span class="text-slate-600 text-[10px]">${item.uom}</span></td>
+                <td class="p-4 text-right text-slate-300">${formatMoney(unitCost(item))}${item.type === 'FG' ? '<div class="text-[10px] text-slate-500">BOM + labour</div>' : ''}</td>
                 <td class="p-4 text-right text-slate-400 text-xs">${item.type === 'FG' ? `<span class="text-emerald-400 font-bold text-sm">${formatMoney(item.price)}</span>` : item.vendor || '-'}</td>
                 <td class="p-4 text-center flex justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                    <button onclick="deleteItem('${item.id}')" class="p-1 text-red-400 hover:text-red-300 bg-slate-800 rounded"><i class="ph-bold ph-trash"></i></button>
@@ -1131,6 +1190,7 @@ function renderProcurement(container) {
 }
 window.buyItem = (e) => {
     e.preventDefault(); const fd = new FormData(e.target); const id = fd.get('itemId'); const qty = Number(fd.get('qty'));
+    if(!Number.isFinite(qty) || qty <= 0) return alert('Enter a quantity above zero');
     const item = db.items.find(i=>i.id===id); const cost = item.cost * qty;
     if(cost > db.balance) return alert('Insufficient Funds');
     item.stock += qty; db.balance -= cost;
@@ -1156,6 +1216,7 @@ function renderSales(container) {
 }
 window.sellItem = (e) => {
     e.preventDefault(); const fd = new FormData(e.target); const id = fd.get('itemId'); const qty = Number(fd.get('qty'));
+    if(!Number.isFinite(qty) || qty <= 0) return alert('Enter a quantity above zero');
     const item = db.items.find(i=>i.id===id); const rev = item.price * qty;
     if(item.stock < qty) return alert('Insufficient Finished Goods Inventory');
     item.stock -= qty; db.balance += rev;
@@ -1165,28 +1226,37 @@ window.sellItem = (e) => {
 
 function renderFinancials(container) {
     const febPlan = db.mps.find(m => m.month === 'February');
-    const inflows = febPlan.plans.map(p => {
-        const item = db.items.find(i=>i.id===p.fgId);
-        return { name: item.name, qty: p.qty, revenue: item.price * p.qty };
+    const rows = febPlan.plans.map(p => {
+        const item = db.items.find(i => i.id === p.fgId);
+        const c = bomCosts(p.fgId);
+        return { name: item.name, qty: p.qty, revenue: item.price * p.qty, material: c.material * p.qty, labour: c.labour * p.qty };
     });
-    const totalInflow = inflows.reduce((s, i) => s + i.revenue, 0);
-    let totalMatCost = 0;
-    febPlan.plans.forEach(plan => {
-        const bom = db.boms.find(b => b.fgId === plan.fgId);
-        if(bom) bom.components.forEach(comp => { const rm = db.items.find(i=>i.id === comp.itemId); totalMatCost += (comp.qty * plan.qty * rm.cost); });
-    });
-    const netFlow = totalInflow - totalMatCost;
+    const sum = k => rows.reduce((s, r) => s + r[k], 0);
+    const totalInflow = sum('revenue'), totalMat = sum('material'), totalLab = sum('labour');
+    const totalOut = totalMat + totalLab;
+    const netFlow = totalInflow - totalOut;
 
     container.innerHTML = `
         <h2 class="text-2xl font-bold mb-6">Financial Fund Flow Statement (Projected)</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             ${kpiCard('Projected Inflows (Sales)', formatMoney(totalInflow), 'ph-trend-up', 'text-emerald-400')}
-            ${kpiCard('Projected Outflows (Mat.)', formatMoney(totalMatCost), 'ph-trend-down', 'text-red-400')}
+            ${kpiCard('Projected Outflows (Materials + Labour)', formatMoney(totalOut), 'ph-trend-down', 'text-red-400')}
             ${kpiCard('Net Operating Flow', formatMoney(netFlow), 'ph-scales', netFlow>0 ? 'text-indigo-400' : 'text-orange-400')}
         </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden mb-6">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold">
+                    <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">Units</th><th class="p-3 text-right">Sales</th><th class="p-3 text-right">Materials</th><th class="p-3 text-right">Labour</th><th class="p-3 text-right">Net</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800">
+                    ${rows.map(r => `<tr><td class="p-3 font-medium">${r.name}</td><td class="p-3 text-right font-mono">${formatNum(r.qty)}</td><td class="p-3 text-right font-mono text-emerald-400">${formatMoney(r.revenue)}</td><td class="p-3 text-right font-mono text-red-400">${formatMoney(r.material)}</td><td class="p-3 text-right font-mono text-red-400">${formatMoney(r.labour)}</td><td class="p-3 text-right font-mono text-indigo-300">${formatMoney(r.revenue - r.material - r.labour)}</td></tr>`).join('')}
+                    <tr class="font-bold bg-slate-950/50"><td class="p-3">Total</td><td class="p-3 text-right font-mono">${formatNum(sum('qty'))}</td><td class="p-3 text-right font-mono text-emerald-400">${formatMoney(totalInflow)}</td><td class="p-3 text-right font-mono text-red-400">${formatMoney(totalMat)}</td><td class="p-3 text-right font-mono text-red-400">${formatMoney(totalLab)}</td><td class="p-3 text-right font-mono text-indigo-300">${formatMoney(netFlow)}</td></tr>
+                </tbody>
+            </table>
+        </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden p-6">
-            <h3 class="font-bold mb-4">Projected Balance: <span class="text-indigo-400">${formatMoney(netFlow)}</span></h3>
-            <p class="text-sm text-slate-400">This projection is based on the Master Production Schedule (MPS) for February.</p>
+            <h3 class="font-bold mb-4">Projected Balance after February: <span class="text-indigo-400">${formatMoney(db.balance + netFlow)}</span></h3>
+            <p class="text-sm text-slate-400">Based on the February Master Production Schedule, the bills of material and labour cost per vehicle. It assumes every planned unit sells at list price within the month. Overheads, taxes and payment timing are not modelled.</p>
         </div>
     `;
 }
