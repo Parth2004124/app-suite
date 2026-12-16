@@ -376,7 +376,7 @@
                 const rules = [
                     { name: 'Policy Found', pass: !!policy },
                     { name: 'Policy Status Active', pass: !!policy && policy.status === 'Active' },
-                    { name: 'Claim Amount < Coverage Limit', pass: !!policy && claim.amount < (policy.premium * 50) },
+                    { name: 'Claim Amount < Coverage Limit', pass: !!policy && claim.amount < (policy.coverage || policy.premium * 50) }, // seeded policies have no stored limit
                     { name: 'Policy Risk Score < 70', pass: !!policy && policy.riskScore < 70 },
                     { name: 'Fraud Check (simulated)', pass: Math.random() > 0.05 } // 5% random flag
                 ];
@@ -623,6 +623,8 @@
             
             finishPolicy() {
                 const cid = document.getElementById('np-client').value;
+                const fields = ['np-value', 'np-cred', 'np-loc', 'np-age'];
+                if(fields.some(id => document.getElementById(id).value.trim() === '')) return ui.toast('Fill in every field before binding the policy.', 'error');
                 const num = (id) => Number(document.getElementById(id).value);
                 const ins = { value: num('np-value'), creditScore: num('np-cred'), locationRisk: num('np-loc'), age: num('np-age') };
                 const err = InsurTech.validate(ins);
@@ -631,7 +633,7 @@
                 if(res.decision.includes('Decline')) return ui.toast(`Risk score ${res.score}: declined by the underwriting rules. Policy not bound.`, 'error');
                 Store.data.policies.unshift({
                     id: Utils.id('POL'), clientId: cid, type: document.getElementById('np-type').value,
-                    premium: res.premium, riskScore: res.score, status: 'Active', start: new Date().toISOString()
+                    premium: res.premium, riskScore: res.score, coverage: ins.value, status: 'Active', start: new Date().toISOString()
                 });
                 Store.log('CREATE', 'Policy', `Policy bound via Wizard (score ${res.score}, ${res.decision})`);
                 Store.updateSegments();
