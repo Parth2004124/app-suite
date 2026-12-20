@@ -262,7 +262,7 @@ const money = (v) => {
 };
 const num = (v) => {
     if (v === undefined || isNaN(v)) return '-';
-    return new Intl.NumberFormat('en-US').format(v);
+    return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v); // whole units: projections were printing 3 decimals
 }
 
 // Shows a deduction in brackets; a negative deduction is an inflow and shows as a plain number
