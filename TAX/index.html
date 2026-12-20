@@ -475,6 +475,7 @@
                             <option value="smallPetrol">Small petrol/CNG: up to 1,200 cc, up to 4 m</option>
                             <option value="smallDiesel">Small diesel: up to 1,500 cc, up to 4 m</option>
                             <option value="mid">Other cars up to 1,500 cc (over 4 m)</option>
+                            <option value="large">Other cars over 1,500 cc (not meeting the SUV tests)</option>
                             <option value="suv">SUV: over 1,500 cc, over 4 m, ground clearance 170 mm+</option>
                         </select>
                     </div>
@@ -492,7 +493,7 @@
                     </div>
                 </div>
                 <p class="text-sm text-slate-300 mt-4" id="car-diff"></p>
-                <p class="text-xs text-slate-500 mt-2">Old cess rates: 1% small petrol, 3% small diesel, 17% other cars up to 1,500 cc, 22% SUVs. Educational tool, not tax advice.</p>
+                <p class="text-xs text-slate-500 mt-2">Old cess rates: 1% small petrol, 3% small diesel, 17% other cars up to 1,500 cc, 20% other cars over 1,500 cc, 22% SUVs. Educational tool, not tax advice.</p>
             </div>
         </div>
 
@@ -696,6 +697,7 @@
             smallPetrol: { oldGst: 28, oldCess: 1, newGst: 18 },
             smallDiesel: { oldGst: 28, oldCess: 3, newGst: 18 },
             mid: { oldGst: 28, oldCess: 17, newGst: 40 },
+            large: { oldGst: 28, oldCess: 20, newGst: 40 },
             suv: { oldGst: 28, oldCess: 22, newGst: 40 }
         };
         function calcCarGst() {
