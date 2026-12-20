@@ -724,7 +724,7 @@ function renderAnalytics(container) {
         const datasets = [];
         stats.forEach(s => {
             const c = colors[s.m.id] || '#94a3b8';
-            datasets.push({ label: s.m.name, data: [...s.ys, null], borderColor: c, backgroundColor: c, tension: 0.3 });
+            datasets.push({ label: s.m.name, data: [...s.ys, null], borderColor: c, backgroundColor: c, tension: 0 });
             datasets.push({ label: `${s.m.name} trend`, data: [...s.ys.map((_, i) => Math.round(s.t.at(i))), s.forecast], borderColor: c, borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5, fill: false });
         });
         new Chart(document.getElementById('regressionChart'), {
