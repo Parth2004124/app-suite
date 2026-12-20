@@ -183,6 +183,9 @@
           <!-- Scenarios (Visible in Inputs & Simulator) -->
           <div id="scenario-controls" class="flex items-center gap-2">
               <span class="text-xs text-slate-500 uppercase font-bold mr-2 hidden sm:block">Scenarios:</span>
+              <button onclick="setScenario('maruti')" class="px-3 py-1.5 rounded border border-[#312e81] text-xs text-slate-300 hover:bg-[#312e81] hover:text-[#00f2ea] transition">Maruti FY26</button>
+              <button onclick="setScenario('bhel')" class="px-3 py-1.5 rounded border border-[#312e81] text-xs text-slate-300 hover:bg-[#312e81] hover:text-red-400 transition">BHEL FY26</button>
+              <span id="active-profile" class="text-[10px] text-slate-500 ml-2 hidden lg:inline"></span>
               <button onclick="setScenario('base')" class="px-3 py-1.5 rounded border border-[#312e81] text-xs text-slate-300 hover:bg-[#312e81] hover:text-[#b026ff] transition">Base</button>
               <button onclick="setScenario('crunch')" class="px-3 py-1.5 rounded border border-[#312e81] text-xs text-slate-300 hover:bg-[#312e81] hover:text-red-400 transition">Crunch</button>
               <button onclick="setScenario('optimized')" class="px-3 py-1.5 rounded border border-[#312e81] text-xs text-slate-300 hover:bg-[#312e81] hover:text-[#00f2ea] transition">Optim</button>
@@ -393,7 +396,7 @@
                                     <label class="text-slate-400 font-bold uppercase">Inventory (DIO)</label>
                                     <span class="text-[#b026ff] font-mono font-bold" id="disp-dio">60 Days</span>
                                 </div>
-                                <input type="range" id="inp-dio" min="0" max="180" value="60" class="w-full" oninput="updateCalc()">
+                                <input type="range" id="inp-dio" min="0" max="365" value="60" class="w-full" oninput="updateCalc()">
                                 
                                 <div class="flex items-center gap-4 mt-2">
                                     <label class="text-[10px] text-slate-500 uppercase whitespace-nowrap">Shrinkage %:</label>
@@ -407,7 +410,7 @@
                                     <label class="text-slate-400 font-bold uppercase">Payables (DPO)</label>
                                     <span class="text-[#b026ff] font-mono font-bold" id="disp-dpo">30 Days</span>
                                 </div>
-                                <input type="range" id="inp-dpo" min="0" max="120" value="30" class="w-full" oninput="updateCalc()">
+                                <input type="range" id="inp-dpo" min="0" max="270" value="30" class="w-full" oninput="updateCalc()">
                             </div>
 
                             <!-- Other Current Assets/Liabilities -->
@@ -505,7 +508,14 @@
     }
 
     // --- Scenarios ---
+    // Real profiles (Screener ratio panels, consolidated, year to March 2026; cost of revenue
+    // from Yahoo Finance annual statements). Growth, inflation and WACC are stated assumptions.
+    //   Maruti Suzuki: sales Rs 1,83,316 cr; debtor days 11, inventory days 31, payable days 61 -> CCC -19
+    //   BHEL:          sales Rs 33,782 cr;   debtor days 73, inventory days 309, payable days 231 -> CCC 151
+    const CR = 1e7;
     const scenarios = {
+        maruti: { label: 'Maruti Suzuki FY2026', currency: 'INR', rev: 183316 * CR, cogs: 78.5, shrinkage: 0, growth: 5, dio: 31, dso: 11, dpo: 61, wacc: 11, inflation: 4 },
+        bhel: { label: 'BHEL FY2026', currency: 'INR', rev: 33782 * CR, cogs: 71.0, shrinkage: 0, growth: 5, dio: 309, dso: 73, dpo: 231, wacc: 11, inflation: 4 },
         base: { growth: 5, dio: 60, dso: 45, dpo: 30, wacc: 10, inflation: 3 },
         crunch: { growth: 15, dio: 90, dso: 75, dpo: 15, wacc: 12, inflation: 8 },
         optimized: { growth: 5, dio: 30, dso: 30, dpo: 60, wacc: 8, inflation: 2 }
@@ -513,6 +523,17 @@
 
     function setScenario(key) {
         const s = scenarios[key];
+        if (s.currency) document.getElementById('cfg-currency').value = s.currency;
+        if (s.rev) document.getElementById('inp-rev').value = s.rev;
+        if (s.cogs !== undefined) {
+            const c = document.getElementById('inp-cogs-pct');
+            c.value = s.cogs;
+            const range = c.parentElement.querySelector('input[type=range]');
+            if (range) range.value = s.cogs;
+        }
+        if (s.shrinkage !== undefined) document.getElementById('inp-shrinkage').value = s.shrinkage;
+        const lbl = document.getElementById('active-profile');
+        if (lbl) lbl.innerText = s.label ? `Profile: ${s.label} (Screener ratios)` : `Preset: ${key}`;
         document.getElementById('inp-growth').value = s.growth;
         document.getElementById('inp-dio').value = s.dio;
         document.getElementById('inp-dso').value = s.dso;
@@ -525,6 +546,8 @@
     // --- Formatters ---
     const fmtMoney = (num) => {
         const currency = document.getElementById('cfg-currency').value;
+        // Indian convention: large rupee amounts in crore (1 crore = 10 million)
+        if (currency === 'INR' && Math.abs(num) >= CR) return '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(num / CR) + ' cr';
         const lookup = { 'USD': 'en-US', 'EUR': 'de-DE', 'GBP': 'en-GB', 'INR': 'en-IN', 'JPY': 'ja-JP' };
         
         const locale = lookup[currency] || 'en-US';
@@ -919,7 +942,7 @@
     // --- Init ---
     window.addEventListener('DOMContentLoaded', () => {
         document.getElementById('cfg-start-year').value = new Date().getFullYear();
-        updateCalc();
+        setScenario('maruti'); // open on a real company's working-capital profile
     });
 
   </script>

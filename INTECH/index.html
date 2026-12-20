@@ -132,7 +132,7 @@
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </form>
-            <p class="mt-4 text-center text-xs text-slate-400">Demo mode: credentials are prefilled and not checked. All data is sample data generated in your browser.</p>
+            <p class="mt-4 text-center text-xs text-slate-400">Demo mode: credentials are prefilled and not checked. Policies and claims are generated in your browser; the claim book is sized against IRDAI settlement ratios.</p>
             <div class="mt-8 pt-6 border-t border-slate-100 text-center">
                 <p class="text-[10px] text-slate-400 uppercase tracking-widest">Secured by 256-bit AES Encryption • v4.2.0-stable</p>
             </div>
@@ -392,7 +392,7 @@
 
         // --- DATA STORE (Persistence Layer) ---
         const Store = {
-            key: 'insureflow_v4_master_db',
+            key: 'insureflow_v5_master_db', // v5: claim book sized against IRDAI settlement ratios
             data: { clients: [], policies: [], claims: [], logs: [], notifications: [] },
             emptyData() { return { clients: [], policies: [], claims: [], logs: [], notifications: [] }; },
             isValid(d) { return !!d && ['clients', 'policies', 'claims', 'logs', 'notifications'].every(k => Array.isArray(d[k])); },
@@ -478,14 +478,20 @@
                 });
 
                 // 3. Claims
-                this.data.claims = Array.from({length: 25}, () => {
+                // Claim book sized like a working general insurer: most past claims already settled,
+                // one referred to manual review, and a fresh queue for the bot. IRDAI's FY2024-25 data
+                // (via AngelOne, 5 Feb 2026) puts claims settled within three months between 85.27%
+                // (IFFCO Tokio) and 99.98% (Acko); this book starts at 85% before the bot runs.
+                const claimStatuses = [...Array(34).fill('Settled'), 'Review', ...Array(5).fill('Submitted')];
+                this.data.claims = claimStatuses.map(status => {
                     const p = Utils.pick(this.data.policies);
+                    const daysAgo = status === 'Settled' ? Utils.randInt(10, 80) : status === 'Review' ? Utils.randInt(3, 9) : Utils.randInt(0, 2);
                     return {
                         id: Utils.id('CLM'),
                         policyId: p.id,
                         amount: Utils.randInt(5000, 150000),
-                        status: Utils.pick(['Submitted', 'Review', 'Approved', 'Settled']),
-                        date: new Date().toISOString()
+                        status,
+                        date: new Date(Date.now() - daysAgo * 86400000).toISOString()
                     };
                 });
 
@@ -714,7 +720,9 @@
                 const s = Store.data;
                 const gwp = s.policies.reduce((a,b)=>a+b.premium,0);
                 const claimsVal = s.claims.reduce((a,b)=>a+b.amount,0);
-                const autoRate = s.claims.length ? ((s.claims.filter(c=>c.status==='Auto-Approved').length / s.claims.length)*100).toFixed(0) : 0;
+                const settledCount = s.claims.filter(c => ['Settled', 'Approved', 'Auto-Approved'].includes(c.status)).length;
+                const settleRatio = s.claims.length ? ((settledCount / s.claims.length) * 100).toFixed(1) : '0.0';
+                const botCount = s.claims.filter(c=>c.status==='Auto-Approved').length;
 
                 return `
                 <div class="space-y-8 animate-fade-in max-w-7xl mx-auto">
@@ -735,9 +743,10 @@
                             <div class="text-xs text-slate-400 font-medium mt-2">Across ${s.policies.length} policies</div>
                         </div>
                         <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-                            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Bot Settlement Rate</div>
-                            <div class="text-3xl font-bold text-indigo-600 tracking-tight">${autoRate}%</div>
-                            <div class="text-xs text-slate-400 font-medium mt-2">${s.claims.filter(c=>c.status==='Auto-Approved').length} of ${s.claims.length} claims settled by the bot</div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Claim Settlement Ratio</div>
+                            <div class="text-3xl font-bold text-indigo-600 tracking-tight">${settleRatio}%</div>
+                            <div class="text-xs text-slate-400 font-medium mt-2">${settledCount} of ${s.claims.length} claims settled, ${botCount} by the bot</div>
+                            <div class="text-[11px] text-slate-400 mt-1">IRDAI FY2024-25, settled within 3 months: 85.27% (IFFCO Tokio) to 99.98% (Acko)</div>
                         </div>
                          <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Active Policies</div>

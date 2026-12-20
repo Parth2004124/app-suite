@@ -196,16 +196,16 @@
  * ==========================================
  */
 const DEFAULT_DB = {
-  systemDate: '2025-02-12',
+  systemDate: '2026-12-01',
   tasks: [
     { id: 1, text: 'Negotiate price with MRF', done: false },
-    { id: 2, text: 'Review Feb production plan', done: true }
+    { id: 2, text: 'Review December production plan', done: true }
   ],
   items: [
     // --- Finished Goods ---
-    { id: '0011', name: 'Thar', type: 'FG', uom: 'unit', cost: 0, stock: 213, price: 1800000, wh: 'PUN-SN-001' },
-    { id: '0012', name: 'Bolero', type: 'FG', uom: 'unit', cost: 0, stock: 108, price: 1900000, wh: 'PUN-SW-001' },
-    { id: '0013', name: 'XUV', type: 'FG', uom: 'unit', cost: 0, stock: 79, price: 2800000, wh: 'PUN-SN-001' },
+    // One planning unit: Mahindra does not publish model-level production, so demand is planned
+    // for its domestic utility vehicles (UVs) as a whole. Price, stock and BOM are illustrative.
+    { id: '0010', name: 'Domestic UV', type: 'FG', uom: 'unit', cost: 0, stock: 2100, price: 1100000, wh: 'PUN-SN-001' },
     
     // --- Raw Materials ---
     { id: '0023', name: 'Seat', type: 'RM', uom: 'pc', cost: 6000, stock: 800, price: 0, vendor: 'Kararo', wh: 'RM-WBK-001' },
@@ -214,7 +214,8 @@ const DEFAULT_DB = {
     { id: '0033', name: 'Glass Fitting', type: 'RM', uom: 'pc', cost: 3500, stock: 45, price: 0, vendor: 'Asahi', wh: 'RM-WBK-001' },
     { id: '0034', name: 'Mechanical Fitting', type: 'RM', uom: 'set', cost: 80000, stock: 120, price: 0, vendor: 'Fintech eng', wh: 'RM-WBK-001' },
     { id: '0035', name: 'Electrical Fitting', type: 'RM', uom: 'set', cost: 15000, stock: 117, price: 0, vendor: 'Siemens', wh: 'RM-WBK-001' },
-    { id: '0036', name: 'Engine', type: 'RM', uom: 'unit', cost: 1500000, stock: 113, price: 0, vendor: 'Cummins', wh: 'RM-WBK-001' },
+    { id: '0036', name: 'Engine', type: 'RM', uom: 'unit', cost: 150000, stock: 113, price: 0, vendor: 'Cummins', wh: 'RM-WBK-001' },
+    { id: '0038', name: 'Body & other parts', type: 'RM', uom: 'set', cost: 400000, stock: 2500, price: 0, vendor: 'Various', wh: 'RM-WBK-001' },
     { id: '0037', name: 'Fuel Injector', type: 'RM', uom: 'unit', cost: 32000, stock: 115, price: 0, vendor: 'Bosch', wh: 'RM-WBK-001' },
   ],
   vendors: [
@@ -225,54 +226,41 @@ const DEFAULT_DB = {
     { name: 'Fintech eng', contact: 'Support', material: 'Mech Parts' },
     { name: 'Siemens', contact: 'Auto Div', material: 'Electronics' },
     { name: 'Cummins', contact: 'Pune Plant', material: 'Engines' },
-    { name: 'Bosch', contact: 'Bangalore', material: 'Injectors' }
+    { name: 'Bosch', contact: 'Bangalore', material: 'Injectors' },
+    { name: 'Various', contact: 'Supplier park', material: 'Body & other parts' }
   ],
   boms: [
     { 
-      fgId: '0011', batchQty: 1, labourCost: 50000, 
+      // Illustrative composite bill of materials for one utility vehicle (supplier prices are not published)
+      fgId: '0010', batchQty: 1, labourCost: 50000, 
       components: [
-        { itemId: '0023', qty: 4 }, { itemId: '0031', qty: 20 }, { itemId: '0032', qty: 5 },
+        { itemId: '0023', qty: 5 }, { itemId: '0031', qty: 20 }, { itemId: '0032', qty: 5 },
         { itemId: '0033', qty: 6 }, { itemId: '0034', qty: 1 }, { itemId: '0035', qty: 1 },
-        { itemId: '0036', qty: 1 }, { itemId: '0037', qty: 1 }
-      ] 
-    },
-    { 
-      fgId: '0012', batchQty: 1, labourCost: 45000, 
-      components: [
-        { itemId: '0023', qty: 6 }, { itemId: '0031', qty: 20 }, { itemId: '0032', qty: 5 },
-        { itemId: '0033', qty: 8 }, { itemId: '0034', qty: 1 }, { itemId: '0035', qty: 1 },
-        { itemId: '0036', qty: 1 }, { itemId: '0037', qty: 1 }
-      ] 
-    },
-    { 
-      fgId: '0013', batchQty: 1, labourCost: 60000, 
-      components: [
-        { itemId: '0023', qty: 6 }, { itemId: '0031', qty: 20 }, { itemId: '0032', qty: 5 },
-        { itemId: '0033', qty: 1 }, { itemId: '0034', qty: 1 }, { itemId: '0035', qty: 1 },
-        { itemId: '0036', qty: 1 }, { itemId: '0037', qty: 1 }
+        { itemId: '0036', qty: 1 }, { itemId: '0037', qty: 1 }, { itemId: '0038', qty: 1 }
       ] 
     }
   ],
   mps: [
-    { month: 'February', plans: [{ fgId: '0011', qty: 6476 }, { fgId: '0012', qty: 3207 }, { fgId: '0013', qty: 5362 }] },
-    { month: 'March', plans: [{ fgId: '0011', qty: 7000 }, { fgId: '0012', qty: 3500 }, { fgId: '0013', qty: 6000 }] }
+    // Plans set to the least-squares trend through Jun-Nov 2026 dispatches (R² 0.05: a weak fit, kept visible)
+    { month: 'December', plans: [{ fgId: '0010', qty: 64745 }] },
+    { month: 'January', plans: [{ fgId: '0010', qty: 65455 }] }
   ],
-  workOrders: [], // { id, fgId, qty, status: 'Planned'|'In Progress'|'Done', startDate: '2025-02-12' }
+  workOrders: [], // { id, fgId, qty, status: 'Planned'|'In Progress'|'Done', startDate: '2026-12-01' }
   transactions: [], 
   balance: 10784155466 // Starting Balance
 };
 
 // Initialize DB
-let db = JSON.parse(localStorage.getItem('nexus_erp_mahindra_v2')) || DEFAULT_DB;
+let db = JSON.parse(localStorage.getItem('nexus_erp_mahindra_v3')) || DEFAULT_DB;
 
 // Initialize Date Picker
-document.getElementById('erp-date').value = db.systemDate || '2025-02-12';
+document.getElementById('erp-date').value = db.systemDate || '2026-12-01';
 
 // Run Notification Check
 checkNotifications();
 
 function saveDB() {
-  localStorage.setItem('nexus_erp_mahindra_v2', JSON.stringify(db));
+  localStorage.setItem('nexus_erp_mahindra_v3', JSON.stringify(db));
   checkNotifications();
 }
 
@@ -283,7 +271,7 @@ function updateSystemDate(val) {
 
 function resetData() {
   if(confirm('Reset all ERP data to default Mahindra MRP Model? This cannot be undone.')) {
-    localStorage.removeItem('nexus_erp_mahindra_v2');
+    localStorage.removeItem('nexus_erp_mahindra_v3');
     location.reload();
   }
 }
@@ -314,10 +302,12 @@ function bomCosts(fgId) {
 }
 const unitCost = item => item.type === 'FG' ? bomCosts(item.id).total : item.cost;
 
-// Sample monthly sales history used by Analytics and the MPS forecast column.
+// Mahindra's reported domestic utility-vehicle dispatches, Jun-Nov 2026 (company monthly sales
+// releases of 1 Jul, 1 Aug, 1 Sep, 1 Oct, 1 Nov and 1 Dec 2026). Used by Analytics and the MPS trend column.
 const SALES_HISTORY = {
-    months: ['Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'],
-    series: { '0011': [5011, 4055, 4300, 4478, 7500, 6689], '0012': [3200, 2900, 2870, 2670, 3720, 3315], '0013': [5700, 5320, 5115, 4700, 6100, 5441] }
+    months: ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'],
+    series: { '0010': [60393, 60048, 59257, 64092, 73338, 56424] },
+    source: "Mahindra monthly sales releases, domestic UVs, 2026"
 };
 // Ordinary least squares on (month index, units): returns slope, intercept, R² and a forecast helper.
 function linearTrend(ys) {
@@ -453,14 +443,14 @@ function renderDocs(container) {
             <h4 class="text-lg font-bold mt-6 mb-3 text-white">B. Planning & MRP (The "Brain")</h4>
             <p>This is where you decide what to build.</p>
             <ul>
-                <li><strong>View Schedule:</strong> See the Master Production Schedule (MPS) for February and March.</li>
+                <li><strong>View Schedule:</strong> See the Master Production Schedule (MPS) for December and January.</li>
                 <li><strong>Calculate Requirements:</strong> The system automatically calculates how many seats, tyres, and engines you need based on the plan.
                     <ul>
                         <li><em>Green Status:</em> You have enough stock.</li>
                         <li><em>Red Status:</em> You are short on material.</li>
                     </ul>
                 </li>
-                <li><strong>Release to Production:</strong> Click the <strong>"Release February Plan to Production"</strong> button. This converts the plan into actual <strong>Work Orders</strong> for the shop floor.</li>
+                <li><strong>Release to Production:</strong> Click the <strong>"Release December Plan to Production"</strong> button. This converts the plan into actual <strong>Work Orders</strong> for the shop floor.</li>
             </ul>
 
             <h4 class="text-lg font-bold mt-6 mb-3 text-white">C. Production Floor (Kanban)</h4>
@@ -494,13 +484,13 @@ function renderDocs(container) {
 
             <h4 class="text-lg font-bold mt-6 mb-3 text-white">B. Analytics</h4>
             <ul>
-                <li>View the <strong>Demand Trend</strong> chart: actual sample sales for Sep - Feb, with a least-squares trend line per model extended to March. The table lists each trend's slope and R².</li>
-                <li>Identify your top-performing products (e.g., Thar vs. XUV).</li>
+                <li>View the <strong>Demand Trend</strong> chart: Mahindra's reported domestic UV dispatches for Jun - Nov 2026, with a least-squares trend line extended to December. The table lists each trend's slope and R².</li>
+                <li>Check the R²: a low value means a straight line explains little of the month-to-month swings.</li>
             </ul>
 
             <h4 class="text-lg font-bold mt-6 mb-3 text-white">C. Gantt Tracker</h4>
             <ul>
-                <li>A visual timeline showing production runs for February and March.</li>
+                <li>A visual timeline showing production runs for December and January.</li>
                 <li>Bars are color-coded: <strong>Indigo</strong> for active/current month, <strong>Purple</strong> for future months.</li>
             </ul>
 
@@ -686,8 +676,8 @@ window.deleteTask = (id) => {
  */
 function renderAnalytics(container) {
     const models = db.items.filter(i => i.type === 'FG' && SALES_HISTORY.series[i.id]);
-    const colors = { '0011': '#6366f1', '0012': '#10b981', '0013': '#f59e0b' };
-    const months = SALES_HISTORY.months, nextLabel = 'Mar (trend)';
+    const colors = { '0010': '#6366f1' };
+    const months = SALES_HISTORY.months, nextLabel = 'Dec (trend)';
     const stats = models.map(m => {
         const ys = SALES_HISTORY.series[m.id], t = linearTrend(ys);
         return { m, ys, t, forecast: Math.round(t.at(ys.length)) };
@@ -701,7 +691,7 @@ function renderAnalytics(container) {
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <div class="col-span-2 bg-slate-900 border border-slate-800 p-6 rounded-xl">
             <h3 class="font-bold text-lg mb-1">Demand Trend (Linear Regression)</h3>
-            <p class="text-xs text-slate-500 mb-4">Solid lines: monthly sales (sample data). Dashed lines: least-squares trend, extended one month.</p>
+            <p class="text-xs text-slate-500 mb-4">Solid line: Mahindra's reported domestic UV dispatches, Jun-Nov 2026. Dashed lines: least-squares trend, extended one month.</p>
             <canvas id="regressionChart" height="250"></canvas>
         </div>
         <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl flex flex-col justify-center gap-6">
@@ -720,7 +710,7 @@ function renderAnalytics(container) {
     <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
         <table class="w-full text-sm">
             <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold">
-                <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">6-Month Avg</th><th class="p-3 text-right">Trend / Month</th><th class="p-3 text-right">R²</th><th class="p-3 text-right">March Trend</th></tr>
+                <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">6-Month Avg</th><th class="p-3 text-right">Trend / Month</th><th class="p-3 text-right">R²</th><th class="p-3 text-right">December Trend</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-800">
                 ${stats.map(s => `<tr><td class="p-3 font-medium">${s.m.name}</td><td class="p-3 text-right font-mono">${formatNum(Math.round(s.t.mean))}</td><td class="p-3 text-right font-mono ${s.t.slope >= 0 ? 'text-emerald-400' : 'text-red-400'}">${s.t.slope >= 0 ? '+' : ''}${formatNum(Math.round(s.t.slope))}</td><td class="p-3 text-right font-mono">${s.t.r2.toFixed(2)}</td><td class="p-3 text-right font-mono text-amber-400">${formatNum(s.forecast)}</td></tr>`).join('')}
@@ -892,7 +882,7 @@ window.completeOrder = (id) => {
  */
 function renderPlanning(container) {
     const fgs = db.items.filter(i=>i.type==='FG');
-    const febPlan = db.mps.find(m => m.month === 'February');
+    const febPlan = db.mps.find(m => m.month === 'December');
     
     // Aggregate RM needs
     let requirements = {};
@@ -926,18 +916,18 @@ function renderPlanning(container) {
         <div class="flex flex-col gap-6">
             <div>
                 <h2 class="text-2xl font-bold mb-2">Master Production Schedule</h2>
-                <p class="text-slate-400 text-sm">Planned quantities for February and March, with the March demand trend from Analytics for comparison</p>
+                <p class="text-slate-400 text-sm">Planned quantities for December and January, with the December demand trend from Analytics for comparison</p>
             </div>
             
             <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
                 <table class="w-full text-sm">
                     <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold">
-                        <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">Feb Qty</th><th class="p-3 text-right">Mar Qty</th><th class="p-3 text-right">Mar Trend</th></tr>
+                        <tr><th class="p-3 text-left">Model</th><th class="p-3 text-right">Dec Qty</th><th class="p-3 text-right">Jan Qty</th><th class="p-3 text-right">Dec Trend</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-800">
                         ${fgs.map(fg => {
                             const febQ = febPlan.plans.find(p=>p.fgId===fg.id)?.qty || 0;
-                            const marQ = db.mps.find(m=>m.month==='March').plans.find(p=>p.fgId===fg.id)?.qty || 0;
+                            const marQ = db.mps.find(m=>m.month==='January').plans.find(p=>p.fgId===fg.id)?.qty || 0;
                             const hist = SALES_HISTORY.series[fg.id];
                             const trendQ = hist ? Math.round(linearTrend(hist).at(hist.length)) : null;
                             return `<tr><td class="p-3 font-medium">${fg.name}</td><td class="p-3 text-right font-mono text-indigo-300 bg-slate-800/30">${formatNum(febQ)}</td><td class="p-3 text-right font-mono text-slate-500">${formatNum(marQ)}</td><td class="p-3 text-right font-mono text-amber-400">${trendQ === null ? '-' : formatNum(trendQ)}</td></tr>`;
@@ -946,7 +936,7 @@ function renderPlanning(container) {
                 </table>
                 <div class="p-3 bg-slate-950/50 border-t border-slate-800 text-center">
                     <button onclick="generateWorkOrders()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded font-bold text-sm shadow-lg shadow-indigo-900/20">
-                        Release February Plan to Production
+                        Release December Plan to Production
                     </button>
                 </div>
             </div>
@@ -972,12 +962,12 @@ function renderPlanning(container) {
 }
 
 window.generateWorkOrders = () => {
-    const febPlan = db.mps.find(m => m.month === 'February');
-    if (db.workOrders.some(w => w.plan === 'February')) {
-        alert('The February plan has already been released. See the Production Floor.');
+    const febPlan = db.mps.find(m => m.month === 'December');
+    if (db.workOrders.some(w => w.plan === 'December')) {
+        alert('The December plan has already been released. See the Production Floor.');
         return router('production');
     }
-    if(!confirm(`Create ${febPlan.plans.length} Work Orders based on Feb Plan?`)) return;
+    if(!confirm(`Create ${febPlan.plans.length} Work Orders based on the December plan?`)) return;
 
     febPlan.plans.forEach(p => {
         // Simple batching: divide large orders into manageable batches? 
@@ -987,7 +977,7 @@ window.generateWorkOrders = () => {
             fgId: p.fgId,
             qty: p.qty,
             status: 'Planned',
-            plan: 'February',
+            plan: 'December',
             startDate: db.systemDate
         });
     });
@@ -1082,14 +1072,14 @@ function renderGantt(container) {
             <div class="flex border-b border-slate-700 mb-4 pb-2">
                 <div class="w-32 shrink-0 font-bold text-slate-400 uppercase text-xs">Model</div>
                 <div class="flex-1 grid grid-cols-2">
-                    <div class="text-center font-bold text-slate-400 uppercase text-xs border-r border-slate-800">February 2025</div>
-                    <div class="text-center font-bold text-slate-400 uppercase text-xs">March 2025</div>
+                    <div class="text-center font-bold text-slate-400 uppercase text-xs border-r border-slate-800">December 2026</div>
+                    <div class="text-center font-bold text-slate-400 uppercase text-xs">January 2027</div>
                 </div>
             </div>
             <div class="space-y-6">
-                ${['Thar', 'Bolero', 'XUV'].map(model => {
-                    const febPlan = timelineItems.find(t => t.fgName === model && t.month === 'February');
-                    const marPlan = timelineItems.find(t => t.fgName === model && t.month === 'March');
+                ${db.items.filter(i => i.type === 'FG').map(i => i.name).map(model => {
+                    const febPlan = timelineItems.find(t => t.fgName === model && t.month === 'December');
+                    const marPlan = timelineItems.find(t => t.fgName === model && t.month === 'January');
                     return `
                     <div class="flex items-center group relative h-12">
                         <div class="w-32 shrink-0 font-medium text-slate-200 z-10 bg-slate-900">${model}</div>
@@ -1101,7 +1091,7 @@ function renderGantt(container) {
                                 ${febPlan ? `
                                     <div class="h-8 mt-1 rounded shadow-lg flex items-center px-3 text-xs font-bold text-white whitespace-nowrap gantt-bar bg-indigo-600 w-[90%] ml-[5%]" 
                                          title="Plan: ${febPlan.qty} units">
-                                        Feb Run: ${formatNum(febPlan.qty)} units
+                                        Dec Run: ${formatNum(febPlan.qty)} units
                                     </div>
                                 ` : ''}
                             </div>
@@ -1109,7 +1099,7 @@ function renderGantt(container) {
                                 ${marPlan ? `
                                     <div class="h-8 mt-1 rounded shadow-lg flex items-center px-3 text-xs font-bold text-white whitespace-nowrap gantt-bar bg-purple-600 w-[95%] ml-[2%]" 
                                          title="Plan: ${marPlan.qty} units">
-                                        Mar Run: ${formatNum(marPlan.qty)} units
+                                        Jan Run: ${formatNum(marPlan.qty)} units
                                     </div>
                                 ` : ''}
                             </div>
@@ -1225,7 +1215,7 @@ window.sellItem = (e) => {
 }
 
 function renderFinancials(container) {
-    const febPlan = db.mps.find(m => m.month === 'February');
+    const febPlan = db.mps.find(m => m.month === 'December');
     const rows = febPlan.plans.map(p => {
         const item = db.items.find(i => i.id === p.fgId);
         const c = bomCosts(p.fgId);
@@ -1255,8 +1245,8 @@ function renderFinancials(container) {
             </table>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden p-6">
-            <h3 class="font-bold mb-4">Projected Balance after February: <span class="text-indigo-400">${formatMoney(db.balance + netFlow)}</span></h3>
-            <p class="text-sm text-slate-400">Based on the February Master Production Schedule, the bills of material and labour cost per vehicle. It assumes every planned unit sells at list price within the month. Overheads, taxes and payment timing are not modelled.</p>
+            <h3 class="font-bold mb-4">Projected Balance after December: <span class="text-indigo-400">${formatMoney(db.balance + netFlow)}</span></h3>
+            <p class="text-sm text-slate-400">Based on the December Master Production Schedule, the bills of material and labour cost per vehicle. It assumes every planned unit sells at list price within the month. Overheads, taxes and payment timing are not modelled.</p>
         </div>
     `;
 }

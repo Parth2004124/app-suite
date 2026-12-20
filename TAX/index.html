@@ -459,6 +459,41 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Car GST: before and after the 22 Sep 2025 reform -->
+            <div id="car-gst" class="bg-slate-900 rounded-2xl p-8 border border-slate-800 shadow-xl mt-8">
+                <h3 class="text-xl font-bold text-white">Cars: GST before and after 22 September 2025</h3>
+                <p class="text-slate-400 text-sm mt-1">Before: 28% GST plus compensation cess by category. From 22 Sep 2025 (Notifications 9/2025 to 17/2025-Central Tax (Rate), PIB 18 Sep 2025): 18% for small cars, a flat 40% for larger cars, and no cess.</p>
+                <div class="grid md:grid-cols-2 gap-6 mt-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-2">Taxable value (ex-factory price, ₹)</label>
+                        <input type="number" id="carValue" value="1000000" min="0" step="10000" oninput="calcCarGst()" class="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-3">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-2">Category</label>
+                        <select id="carCat" onchange="calcCarGst()" class="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-3">
+                            <option value="smallPetrol">Small petrol/CNG: up to 1,200 cc, up to 4 m</option>
+                            <option value="smallDiesel">Small diesel: up to 1,500 cc, up to 4 m</option>
+                            <option value="mid">Other cars up to 1,500 cc (over 4 m)</option>
+                            <option value="suv">SUV: over 1,500 cc, over 4 m, ground clearance 170 mm+</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid md:grid-cols-2 gap-6 mt-6">
+                    <div class="bg-slate-950 rounded-xl p-5 border border-slate-800">
+                        <div class="text-xs uppercase tracking-wider text-slate-500">Before 22 Sep 2025</div>
+                        <div class="text-sm text-slate-400 mt-1" id="car-old-rate"></div>
+                        <div class="text-2xl font-bold text-red-400 mt-2" id="car-old-tax"></div>
+                    </div>
+                    <div class="bg-slate-950 rounded-xl p-5 border border-slate-800">
+                        <div class="text-xs uppercase tracking-wider text-slate-500">From 22 Sep 2025</div>
+                        <div class="text-sm text-slate-400 mt-1" id="car-new-rate"></div>
+                        <div class="text-2xl font-bold text-emerald-400 mt-2" id="car-new-tax"></div>
+                    </div>
+                </div>
+                <p class="text-sm text-slate-300 mt-4" id="car-diff"></p>
+                <p class="text-xs text-slate-500 mt-2">Old cess rates: 1% small petrol, 3% small diesel, 17% other cars up to 1,500 cc, 22% SUVs. Educational tool, not tax advice.</p>
+            </div>
         </div>
 
         <!-- NEW: IMPORT DUTY TAB -->
@@ -655,6 +690,27 @@
         const dashboardSection = document.getElementById('dash-section');
         const dashCount = document.getElementById('dash-count');
         const dashTotalTds = document.getElementById('dash-total-tds');
+
+        // --- CAR GST: before / after 22 Sep 2025 ---
+        const CAR_GST = {
+            smallPetrol: { oldGst: 28, oldCess: 1, newGst: 18 },
+            smallDiesel: { oldGst: 28, oldCess: 3, newGst: 18 },
+            mid: { oldGst: 28, oldCess: 17, newGst: 40 },
+            suv: { oldGst: 28, oldCess: 22, newGst: 40 }
+        };
+        function calcCarGst() {
+            const v = Math.max(0, Number(document.getElementById('carValue').value) || 0);
+            const r = CAR_GST[document.getElementById('carCat').value];
+            const fmt = (x) => '₹' + Math.round(x).toLocaleString('en-IN');
+            const oldTax = v * (r.oldGst + r.oldCess) / 100, newTax = v * r.newGst / 100;
+            document.getElementById('car-old-rate').innerText = `${r.oldGst}% GST + ${r.oldCess}% cess = ${r.oldGst + r.oldCess}%`;
+            document.getElementById('car-new-rate').innerText = `${r.newGst}% GST, no cess`;
+            document.getElementById('car-old-tax').innerText = fmt(oldTax);
+            document.getElementById('car-new-tax').innerText = fmt(newTax);
+            const d = oldTax - newTax;
+            document.getElementById('car-diff').innerText = `Tax ${d >= 0 ? 'falls' : 'rises'} by ${fmt(Math.abs(d))}; price including GST and cess goes from ${fmt(v + oldTax)} to ${fmt(v + newTax)}.`;
+        }
+        document.addEventListener('DOMContentLoaded', calcCarGst);
 
         // --- GST ELEMENTS ---
         const gstAmountInput = document.getElementById('gstAmount');

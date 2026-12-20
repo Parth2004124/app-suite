@@ -167,55 +167,65 @@
  */
 const CURRENT_YEAR = new Date().getFullYear();
 
+// Default case: Hindustan Unilever (consolidated), FY ending March, Rs crore.
+// History: sales and operating profit (EBITDA) from Screener; cost of revenue, depreciation,
+// capex and working-capital change from Yahoo Finance annual statements (HINDUNILVR.NS).
+// Opex is the balancing line so that Revenue - COGS - Opex = EBIT (operating profit less D&A).
+// We start from operating profit, not net profit: FY2026 net profit includes Rs 4,923 crore
+// of other income, which is not part of the operating business being valued.
+// Forecast growth, margins, WACC and terminal growth are stated assumptions, not forecasts.
 const DEFAULT_DATA = {
     // Config
-    companyName: 'Project Alpha',
-    currencySymbol: '$',
-    baseYear: CURRENT_YEAR - 1, // Default: Last year was actuals
+    companyName: 'Hindustan Unilever',
+    currencySymbol: '₹',
+    units: '₹ crore',
+    fyEnd: 'Mar 31',
+    baseYear: 2026, // FY2026 (Apr 2025 to Mar 2026) is the last reported year
 
     currentScenario: 'Base Case',
     scenarios: {
+        // Base: growth near HUL's ten-year sales CAGR (~7.2%, FY2016-FY2026), margin edging up from FY2026's 21.1%
         'Base Case': {
-            wacc: 10.5, terminalGrowth: 2.5, taxRate: 25.0,
-            revGrowth: [10, 10, 9, 7, 5],
-            ebitMargin: [12, 12.5, 13, 13.5, 14]
+            wacc: 11.0, terminalGrowth: 5.0, taxRate: 25.2,
+            revGrowth: [7, 7, 7.5, 7.5, 7],
+            ebitMargin: [21.0, 21.2, 21.4, 21.6, 21.8]
         },
         'Bull Case': {
-            wacc: 9.5, terminalGrowth: 3.5, taxRate: 25.0,
-            revGrowth: [15, 14, 12, 10, 8],
-            ebitMargin: [13, 14, 15, 16, 17]
+            wacc: 10.0, terminalGrowth: 5.5, taxRate: 25.2,
+            revGrowth: [9, 9, 9, 8.5, 8],
+            ebitMargin: [21.5, 22, 22.5, 23, 23.5]
         },
         'Bear Case': {
-            wacc: 12.0, terminalGrowth: 1.5, taxRate: 25.0,
-            revGrowth: [5, 4, 3, 2, 1],
-            ebitMargin: [10, 10, 9, 8, 8]
+            wacc: 12.0, terminalGrowth: 4.0, taxRate: 25.2,
+            revGrowth: [4, 4, 5, 5, 5],
+            ebitMargin: [20, 20, 19.5, 19.5, 19.5]
         }
     },
-    // Global Constants
-    debt: 12000,      // Total debt (millions)
-    cash: 0,          // Cash & equivalents (millions); equity = EV - debt + cash
-    shares: 1000,     // Diluted shares outstanding (millions)
+    // Balance sheet at 31 Mar 2026 (Rs crore): borrowings per Screener / Yahoo; cash and equivalents per Yahoo
+    debt: 1478,       // Total borrowings
+    cash: 2583,       // Cash & equivalents; equity = EV - debt + cash
+    shares: 235,      // Shares outstanding (crore)
     midYear: true,    // Mid-year discounting convention
     drivers: {
-        daPercent: 2.0, // % of Revenue
-        capexPercent: 2.5, // % of Revenue
-        nwcPercent: 1.5 // % of Revenue
+        daPercent: 2.2,   // FY2026 D&A 1,436 / sales 64,468
+        capexPercent: 2.1, // FY2026 capex 1,361 / sales 64,468
+        nwcPercent: 0.5   // assumption: small working-capital build as sales grow
     },
-    // Historical Data (Placeholder defaults)
+    // FY2024, FY2025, FY2026 actuals
     history: {
-        revenue: [152703, 166761, 195929],
-        cogs: [132886, 144939, 170684],
-        opex: [6356, 8861, 8958],
-        da: [2998, 2810, 3588],
-        capex: [2998, 2810, 3588],
-        nwcChange: [-2865, -3891, -3535]
+        revenue: [61896, 61328, 64468],
+        cogs: [30892, 30965, 32836],
+        opex: [17561, 17028, 18029],
+        da: [1216, 1363, 1436],
+        capex: [1477, 1275, 1361],
+        nwcChange: [-1313, 788, -686]  // positive = cash absorbed by working capital
     }
 };
 
 function loadDB() {
     const fresh = JSON.parse(JSON.stringify(DEFAULT_DATA));
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem('pb_valu8_v1')); } catch (e) { saved = null; }
+    try { saved = JSON.parse(localStorage.getItem('pb_valu8_v2')); } catch (e) { saved = null; }
     if (!saved || typeof saved !== 'object') return fresh;
     // Fill in any fields added after the model was saved
     return {
@@ -229,14 +239,14 @@ let db = loadDB();
 let charts = [];
 
 function saveDB() {
-    localStorage.setItem('pb_valu8_v1', JSON.stringify(db));
+    localStorage.setItem('pb_valu8_v2', JSON.stringify(db));
     calculateModel();
     renderCurrentView();
 }
 
 function resetData() {
     if(confirm("Reset entire model to factory settings (Current Year Defaults)?")) {
-        localStorage.removeItem('pb_valu8_v1');
+        localStorage.removeItem('pb_valu8_v2');
         location.reload();
     }
 }
@@ -379,7 +389,7 @@ function renderDashboard(container) {
         <div class="mb-8 flex flex-col md:flex-row justify-between items-end gap-4">
             <div>
                 <h2 class="text-3xl font-bold text-white mb-1">${db.companyName} Dashboard</h2>
-                <p class="text-stone-400">Valuation Date: Dec 31, ${db.baseYear} (Scenario: <span class="text-emerald-400 font-bold">${db.currentScenario}</span>)</p>
+                <p class="text-stone-400">Base year: FY ending ${db.fyEnd || 'Dec 31'}, ${db.baseYear} (Scenario: <span class="text-emerald-400 font-bold">${db.currentScenario}</span>)</p>
             </div>
             <div class="bg-[#1c1917] p-2 rounded-lg border border-[#292524] flex gap-2">
                 <button onclick="switchScenario('Base Case')" class="px-3 py-1 text-xs rounded ${db.currentScenario==='Base Case'?'bg-stone-700 text-white':'text-stone-500 hover:text-stone-300'}">Base</button>
@@ -511,7 +521,7 @@ function renderModel(container) {
                 <table class="w-full text-sm text-right font-mono">
                     <thead class="bg-[#141210] text-stone-400 uppercase text-[10px] font-bold sticky-header font-sans">
                         <tr>
-                            <th class="p-4 text-left sticky-col border-r border-[#292524]">Metric (Millions)</th>
+                            <th class="p-4 text-left sticky-col border-r border-[#292524]">Metric (${db.units || 'Millions'})</th>
                             ${years.map((y, i) => `<th class="p-4 min-w-[100px] ${i > 2 ? 'text-emerald-500' : ''}">${y}</th>`).join('')}
                         </tr>
                     </thead>
@@ -672,17 +682,17 @@ function renderSettings(container) {
 
                 <div class="grid grid-cols-3 gap-6">
                     <div>
-                        <label class="block text-sm text-stone-400 mb-2">Total Debt (M)</label>
+                        <label class="block text-sm text-stone-400 mb-2">Total Debt (${db.units || "M"})</label>
                         <input type="number" value="${db.debt}" onchange="updateNumber('debt', this.value)"
                             class="w-full bg-[#141210] border border-[#292524] rounded-lg px-4 py-2 text-white focus:border-emerald-500 outline-none transition-colors">
                     </div>
                     <div>
-                        <label class="block text-sm text-stone-400 mb-2">Cash &amp; Equivalents (M)</label>
+                        <label class="block text-sm text-stone-400 mb-2">Cash &amp; Equivalents (${db.units || "M"})</label>
                         <input type="number" value="${db.cash}" onchange="updateNumber('cash', this.value)"
                             class="w-full bg-[#141210] border border-[#292524] rounded-lg px-4 py-2 text-white focus:border-emerald-500 outline-none transition-colors">
                     </div>
                     <div>
-                        <label class="block text-sm text-stone-400 mb-2">Diluted Shares (M)</label>
+                        <label class="block text-sm text-stone-400 mb-2">Diluted Shares (${db.units ? "crore" : "M"})</label>
                         <input type="number" min="0" value="${db.shares}" onchange="updateNumber('shares', this.value)"
                             class="w-full bg-[#141210] border border-[#292524] rounded-lg px-4 py-2 text-white focus:border-emerald-500 outline-none transition-colors">
                     </div>
@@ -712,7 +722,7 @@ function renderSensitivity(container) {
     
     let html = `
         <h2 class="text-2xl font-bold text-white mb-6">Sensitivity Matrix</h2>
-        <p class="text-stone-400 mb-6">Impact of WACC and Terminal Growth on Enterprise Value (Millions). Cells marked n/a have WACC at or below terminal growth.</p>
+        <p class="text-stone-400 mb-6">Impact of WACC and Terminal Growth on Enterprise Value (${db.units || 'Millions'}). Cells marked n/a have WACC at or below terminal growth.</p>
         
         <div class="overflow-x-auto rounded-xl border border-[#292524]">
             <table class="w-full text-center border-collapse">
@@ -794,7 +804,7 @@ function renderReport(container) {
                     </div>
                 </div>
 
-                <h3 class="font-bold border-b border-gray-300 mb-4">Projected Cash Flows (Millions)</h3>
+                <h3 class="font-bold border-b border-gray-300 mb-4">Projected Cash Flows (${db.units || 'Millions'})</h3>
                 <table class="w-full text-sm text-right mb-8">
                     <thead>
                         <tr class="bg-gray-100">
