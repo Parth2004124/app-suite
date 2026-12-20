@@ -682,8 +682,8 @@ function renderAnalytics(container) {
         const ys = SALES_HISTORY.series[m.id], t = linearTrend(ys);
         return { m, ys, t, forecast: Math.round(t.at(ys.length)) };
     });
-    const janIdx = months.indexOf('Jan');
-    const top = stats.reduce((a, b) => (b.ys[janIdx] > a.ys[janIdx] ? b : a));
+    const lastIdx = months.length - 1;   // latest reported month
+    const top = stats.reduce((a, b) => (b.ys[lastIdx] > a.ys[lastIdx] ? b : a));
     const fastest = stats.reduce((a, b) => (b.t.slope > a.t.slope ? b : a));
 
     container.innerHTML = `
@@ -696,9 +696,9 @@ function renderAnalytics(container) {
         </div>
         <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl flex flex-col justify-center gap-6">
              <div>
-                <div class="text-xs text-slate-500 uppercase font-bold">Top Performer (Jan)</div>
+                <div class="text-xs text-slate-500 uppercase font-bold">Top Performer (${months[lastIdx]})</div>
                 <div class="text-2xl font-bold text-white">${top.m.name}</div>
-                <div class="text-emerald-400 font-mono">${formatNum(top.ys[janIdx])} Units</div>
+                <div class="text-emerald-400 font-mono">${formatNum(top.ys[lastIdx])} Units</div>
              </div>
              <div>
                 <div class="text-xs text-slate-500 uppercase font-bold">Steepest Upward Trend</div>
