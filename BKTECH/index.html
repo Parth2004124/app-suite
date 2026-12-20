@@ -145,7 +145,7 @@
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </form>
-            <p class="mt-4 text-center text-xs text-silver-400">Demo mode: credentials are prefilled and not checked. All data is sample data generated in your browser.</p>
+            <p class="mt-4 text-center text-xs text-silver-400">Demo mode: credentials are prefilled and not checked. Records are generated in your browser; the loan book is sized to HDFC Bank's published loan-to-deposit ratio.</p>
             <div class="mt-8 pt-6 border-t border-silver-100 text-center">
                 <p class="text-[10px] text-silver-400 uppercase tracking-widest">Compliance: ISO 27001 • v5.0.0-Gold</p>
             </div>
@@ -319,6 +319,31 @@
             randInt: (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
         };
 
+        // --- CALIBRATION ---
+        // Customer and account records are generated, because real ones are never published.
+        // The size of the loan book is not left to chance: loan balances are scaled so that
+        // advances / deposits matches HDFC Bank's provisional business update for 30 Sep 2026
+        // (gross advances about Rs 32,195 billion, deposits about Rs 33,275 billion, as
+        // reported by PSU Connect: https://www.psuconnect.in/financial/hdfc-bank-q2-fy27-period-end-advances-cross-33-lakh-crore).
+        const Calibration = {
+            benchmark: { bank: 'HDFC Bank', asOf: '30 Sep 2026', advancesBn: 32195, depositsBn: 33275 },
+            get targetRatio() { return this.benchmark.advancesBn / this.benchmark.depositsBn; }, // about 0.9675
+            isLoan: (a) => a.type.includes('Loan'),
+            isDeposit: (a) => a.type.includes('Account') || a.type.includes('Deposit'),
+            apply(accounts) {
+                const deposits = accounts.filter(this.isDeposit).reduce((s, a) => s + a.balance, 0);
+                const loanAccs = accounts.filter(this.isLoan);
+                const loans = loanAccs.reduce((s, a) => s + a.balance, 0);
+                if (!deposits || !loans) return;
+                const factor = (this.targetRatio * deposits) / loans;
+                loanAccs.forEach(a => { a.balance = Math.round(a.balance * factor); });
+                // Absorb rounding in the largest loan so the ratio lands exactly on target.
+                const target = Math.round(this.targetRatio * deposits);
+                const drift = target - loanAccs.reduce((s, a) => s + a.balance, 0);
+                loanAccs.reduce((m, a) => a.balance > m.balance ? a : m, loanAccs[0]).balance += drift;
+            }
+        };
+
         // --- AUTHENTICATION ---
         const Auth = {
             isAuthenticated: false,
@@ -408,7 +433,7 @@
 
         // --- DATA STORE ---
         const Store = {
-            key: 'fincore_v5_gold_db',
+            key: 'fincore_v6_gold_db', // v6: loan book calibrated to HDFC Bank's ratio; older stores reseed
             data: { customers: [], accounts: [], transactions: [], logs: [], notifications: [] },
             emptyData() { return { customers: [], accounts: [], transactions: [], logs: [], notifications: [] }; },
             isValid(d) { return !!d && ['customers', 'accounts', 'transactions', 'logs', 'notifications'].every(k => Array.isArray(d[k])); },
@@ -480,6 +505,10 @@
                     status: Math.random() > 0.9 ? 'Frozen' : 'Active',
                     opened: new Date(new Date().setMonth(new Date().getMonth() - Utils.randInt(1, 48))).toISOString()
                 }));
+
+                // Size the generated loan book against a published bank's ratio, so the
+                // dashboard reads like a real balance sheet rather than random noise.
+                Calibration.apply(this.data.accounts);
 
                 this.data.transactions = Array.from({length: 30}, () => {
                     const acc = Utils.pick(this.data.accounts);
@@ -730,6 +759,7 @@
                             <div class="text-[10px] font-bold text-silver-400 uppercase tracking-wider mb-2">Loan Book Size</div>
                             <div class="text-3xl font-bold text-gold-600 tracking-tight">${Utils.currency(loans)}</div>
                             <div class="text-xs text-silver-400 font-medium mt-2">Loan-to-deposit ratio: ${deposits ? ((loans/deposits)*100).toFixed(1) + '%' : 'n/a'}</div>
+                            <div class="text-[11px] text-silver-400 mt-1">Benchmark: ${Calibration.benchmark.bank}, ${Calibration.benchmark.asOf}: ${(Calibration.targetRatio*100).toFixed(1)}%</div>
                         </div>
                          <div class="bg-white p-6 rounded-xl border border-silver-200 shadow-sm hover:shadow-md transition-shadow">
                             <div class="text-[10px] font-bold text-silver-400 uppercase tracking-wider mb-2">Fraud Alerts</div>
